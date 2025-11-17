@@ -1,6 +1,6 @@
-mod run;
+mod repl;
 
-use run::run_repl;
+use repl::run_repl;
 #[allow(unused_imports)]
 use std::io::{self, Write};
 

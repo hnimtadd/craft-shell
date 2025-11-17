@@ -12,7 +12,8 @@ pub(crate) fn run_repl() -> Result<(), Error> {
         let mut input = String::new();
 
         stdin.read_line(&mut input)?;
-        let mut args = input.split(' ');
+        let cmd = input.trim();
+        let mut args = cmd.split(' ');
         match args.next() {
             Some("exit") => {
                 let code = args.next();
@@ -26,8 +27,11 @@ pub(crate) fn run_repl() -> Result<(), Error> {
                     }
                 }
             }
+            Some("echo") => {
+                println!("{}", args.next().unwrap_or(""));
+            }
             Some(_) => {
-                println!("{}: command not found", input.trim())
+                println!("{}: command not found", cmd)
             }
             _ => {}
         }
