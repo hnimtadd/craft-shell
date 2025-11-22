@@ -39,10 +39,15 @@ impl Command for ExecutableCommand {
         args: Vec<String>,
         _state: &mut State,
     ) -> Result<Option<i32>, Box<dyn std::error::Error>> {
-        let mut child = std::process::Command::new(&self.path).args(&args).spawn()?;
-
-        let status = child.wait()?;
-        Ok(status.code())
+        let Some(file_name) = &self.path.file_name() else {
+            return Err(Box::new(std::io::Error::new(
+                std::io::ErrorKind::Other,
+                "failed to get basename",
+            )));
+        };
+        // TODO: propagate status code to last exit code of state.
+        let _ = std::process::Command::new(file_name).args(&args).spawn()?;
+        Ok(None)
     }
     fn validate(&self, _args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
         // External executables don't need argument validation
