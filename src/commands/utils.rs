@@ -3,9 +3,7 @@ use std::{fs, os::unix::fs::PermissionsExt, path::Path};
 use crate::state::State;
 
 pub fn find_executable_in_path(filename: &str, state: &State) -> Option<std::path::PathBuf> {
-    let Some(paths) = state.env.get("PATH") else {
-        return None;
-    };
+    let paths = state.env.get("PATH")?;
     for path_str in paths.split(":") {
         let path = Path::new(path_str);
 

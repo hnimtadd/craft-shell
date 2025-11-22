@@ -4,12 +4,13 @@ use std::rc::Rc;
 
 use crate::{
     commands::{
-        echo_cmd::EchoCommand, exit_cmd::ExitCommand, pwd_cmd::PWDCommand, type_cmd::TypeCommand,
-        utils::find_executable_in_path,
+        cd_cmd::CdCommand, echo_cmd::EchoCommand, exit_cmd::ExitCommand, pwd_cmd::PWDCommand,
+        type_cmd::TypeCommand, utils::find_executable_in_path,
     },
     state::State,
 };
 
+pub mod cd_cmd;
 pub mod echo_cmd;
 pub mod exit_cmd;
 pub mod pwd_cmd;
@@ -41,10 +42,7 @@ impl Command for ExecutableCommand {
         _state: &mut State,
     ) -> Result<i32, Box<dyn std::error::Error>> {
         let Some(file_name) = &self.path.file_name() else {
-            return Err(Box::new(std::io::Error::new(
-                std::io::ErrorKind::Other,
-                "failed to get basename",
-            )));
+            return Err(Box::new(std::io::Error::other("failed to get basename")));
         };
         // TODO: propagate status code to last exit code of state.
         let mut child = std::process::Command::new(file_name).args(&args).spawn()?;
@@ -70,6 +68,7 @@ impl CommandDispatcher {
         command_dispatcher.register_command(exit_cmd::NAME, Rc::new(ExitCommand {}));
         command_dispatcher.register_command(type_cmd::NAME, Rc::new(TypeCommand {}));
         command_dispatcher.register_command(pwd_cmd::NAME, Rc::new(PWDCommand {}));
+        command_dispatcher.register_command(cd_cmd::NAME, Rc::new(CdCommand {}));
         command_dispatcher
     }
 

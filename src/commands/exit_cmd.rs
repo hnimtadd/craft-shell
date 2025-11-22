@@ -9,7 +9,11 @@ impl Command for ExitCommand {
         args: Vec<String>,
         _state: &mut State,
     ) -> Result<i32, Box<dyn std::error::Error>> {
-        let code: i32 = args.get(0).unwrap_or(&"0".to_string()).parse().unwrap_or(0);
+        let code: i32 = args
+            .first()
+            .unwrap_or(&"0".to_string())
+            .parse()
+            .unwrap_or(0);
         std::process::exit(code)
     }
 
@@ -21,7 +25,7 @@ impl Command for ExitCommand {
             )));
         }
         if args
-            .get(0)
+            .first()
             .unwrap_or(&"0".to_string())
             .parse::<i32>()
             .is_err()
