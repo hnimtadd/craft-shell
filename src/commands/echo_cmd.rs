@@ -9,9 +9,9 @@ impl Command for EchoCommand {
         &self,
         args: Vec<String>,
         _state: &mut State,
-    ) -> Result<i32, Box<dyn std::error::Error>> {
+    ) -> Result<Option<i32>, Box<dyn std::error::Error>> {
         println!("{}", args.join(" "));
-        Ok(0)
+        Ok(None)
     }
 
     fn validate(&self, args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {

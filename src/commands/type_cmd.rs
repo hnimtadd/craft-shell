@@ -14,7 +14,7 @@ impl Command for TypeCommand {
         &self,
         args: Vec<String>,
         state: &mut State,
-    ) -> Result<i32, Box<dyn std::error::Error>> {
+    ) -> Result<Option<i32>, Box<dyn std::error::Error>> {
         let paths = if let Some(paths) = state.env.get("PATH") {
             paths
         } else {
@@ -31,7 +31,7 @@ impl Command for TypeCommand {
             }
             println!("{}: not found", arg);
         }
-        Ok(0)
+        Ok(None)
     }
 
     fn validate(&self, _args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {

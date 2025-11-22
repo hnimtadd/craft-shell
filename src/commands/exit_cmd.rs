@@ -8,9 +8,9 @@ impl Command for ExitCommand {
         &self,
         args: Vec<String>,
         _state: &mut State,
-    ) -> Result<i32, Box<dyn std::error::Error>> {
+    ) -> Result<Option<i32>, Box<dyn std::error::Error>> {
         let code: i32 = args.get(0).unwrap_or(&"0".to_string()).parse().unwrap_or(0);
-        Ok(code)
+        Ok(Some(code))
     }
 
     fn validate(&self, args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {

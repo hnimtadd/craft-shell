@@ -29,12 +29,13 @@ pub(crate) fn run_repl(state: &mut State) -> Result<(), Error> {
 
                 // Execute - now we can pass &mut state because command is an owned Rc
                 match command.execute(args_vec, state) {
-                    Ok(status_code) => {
+                    Ok(Some(status_code)) => {
                         std::process::exit(status_code);
                     }
                     Err(err) => {
                         println!("{}: failed to execute, got: {}", name, err);
                     }
+                    _ => continue,
                 };
             } else {
                 println!("{}: command not found", name);

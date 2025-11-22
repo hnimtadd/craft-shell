@@ -15,7 +15,7 @@ pub trait Command {
         &self,
         args: Vec<String>,
         state: &mut State,
-    ) -> Result<i32, Box<dyn std::error::Error>>;
+    ) -> Result<Option<i32>, Box<dyn std::error::Error>>;
     fn validate(&self, args: Vec<String>) -> Result<(), Box<dyn std::error::Error>>;
 }
 
