@@ -1,14 +1,19 @@
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use crate::{
-    commands::{echo_cmd::EchoCommand, exit_cmd::ExitCommand, type_cmd::TypeCommand},
+    commands::{
+        echo_cmd::EchoCommand, exit_cmd::ExitCommand, type_cmd::TypeCommand,
+        utils::find_executable_in_path,
+    },
     state::State,
 };
 
 pub mod echo_cmd;
 pub mod exit_cmd;
 pub mod type_cmd;
+pub mod utils;
 
 pub trait Command {
     fn execute(
@@ -17,6 +22,32 @@ pub trait Command {
         state: &mut State,
     ) -> Result<Option<i32>, Box<dyn std::error::Error>>;
     fn validate(&self, args: Vec<String>) -> Result<(), Box<dyn std::error::Error>>;
+}
+
+pub enum Kind {
+    Builtin(Rc<dyn Command>),
+    Executable(ExecutableCommand),
+}
+
+pub struct ExecutableCommand {
+    pub path: PathBuf,
+}
+
+impl Command for ExecutableCommand {
+    fn execute(
+        &self,
+        args: Vec<String>,
+        _state: &mut State,
+    ) -> Result<Option<i32>, Box<dyn std::error::Error>> {
+        let mut child = std::process::Command::new(&self.path).args(&args).spawn()?;
+
+        let status = child.wait()?;
+        Ok(status.code())
+    }
+    fn validate(&self, _args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
+        // External executables don't need argument validation
+        Ok(())
+    }
 }
 
 pub struct CommandDispatcher {
@@ -42,7 +73,13 @@ impl CommandDispatcher {
         self.command_map.insert(name.to_string(), command);
     }
 
-    pub fn get_command(&self, name: &str) -> Option<Rc<dyn Command>> {
-        self.command_map.get(name).cloned()
+    pub fn resolve_command(&self, name: &str, state: &State) -> Option<Kind> {
+        if let Some(command) = self.command_map.get(name) {
+            return Some(Kind::Builtin(command.clone()));
+        }
+        if let Some(path) = find_executable_in_path(name, state) {
+            return Some(Kind::Executable(ExecutableCommand { path }));
+        }
+        None
     }
 }

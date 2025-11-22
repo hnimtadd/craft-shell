@@ -14,13 +14,8 @@ impl Command for EchoCommand {
         Ok(None)
     }
 
-    fn validate(&self, args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
-        if args.len() == 0 {
-            return Err(Box::new(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "echo: no arguments",
-            )));
-        }
+    fn validate(&self, _args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
+        // Echo accepts any number of arguments, including none
         Ok(())
     }
 }

@@ -1,6 +1,7 @@
 use std::io::Write;
 use std::io::{self, Error};
 
+use crate::commands::{Command, Kind};
 use crate::state::State;
 
 pub(crate) fn run_repl(state: &mut State) -> Result<(), Error> {
@@ -18,28 +19,39 @@ pub(crate) fn run_repl(state: &mut State) -> Result<(), Error> {
 
         if let Some(name) = args.next() {
             let args_vec: Vec<String> = args.map(|s| s.to_string()).collect();
+            if let Some(kind) = state.command_dispatcher.resolve_command(name, state) {
+                // Validate arguments first
+                let validation_result = match &kind {
+                    Kind::Builtin(cmd) => cmd.validate(args_vec.clone()),
+                    Kind::Executable(command) => command.validate(args_vec.clone()),
+                };
 
-            // Get command (returns Rc, no borrow of state)
-            if let Some(command) = state.command_dispatcher.get_command(name) {
-                // Validate
-                if let Err(err) = command.validate(args_vec.clone()) {
-                    println!("{}", err);
+                if let Err(err) = validation_result {
+                    eprintln!("{}", err);
                     continue;
                 }
 
-                // Execute - now we can pass &mut state because command is an owned Rc
-                match command.execute(args_vec, state) {
+                // Execute the command
+                let result = match kind {
+                    Kind::Builtin(cmd) => cmd.execute(args_vec, state),
+                    Kind::Executable(command) => command.execute(args_vec, state),
+                };
+
+                match result {
                     Ok(Some(status_code)) => {
+                        // Exit command returns a status code to exit the shell
                         std::process::exit(status_code);
                     }
-                    Err(err) => {
-                        println!("{}: failed to execute, got: {}", name, err);
+                    Ok(None) => {
+                        // Command executed successfully, continue
                     }
-                    _ => continue,
-                };
-            } else {
-                println!("{}: command not found", name);
+                    Err(err) => {
+                        eprintln!("{}: {}", name, err);
+                    }
+                }
+                continue;
             }
+            println!("{}: not found", name);
         }
     }
 }
