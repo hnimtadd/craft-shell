@@ -17,7 +17,7 @@ impl Command for PWDCommand {
         if !args.is_empty() {
             return Err(Box::new(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
-                "pwd: too many arguments",
+                "too many arguments",
             )));
         }
         Ok(())

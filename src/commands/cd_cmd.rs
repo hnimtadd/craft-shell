@@ -31,7 +31,7 @@ impl Command for CdCommand {
                 PathBuf::from(home).join(remaining_path)
             } else {
                 return Err(Box::new(std::io::Error::other(
-                    "cd: ~ expansion failed: HOME environment variable not set",
+                    "~ expansion failed: HOME environment variable not set",
                 )));
             }
         } else {
@@ -42,13 +42,13 @@ impl Command for CdCommand {
         if !new_dir.exists() {
             return Err(Box::new(std::io::Error::new(
                 std::io::ErrorKind::NotFound,
-                format!("cd: {}: No such file or directory", target_dir),
+                format!("{}: No such file or directory", target_dir),
             )));
         }
 
         if !new_dir.is_dir() {
             return Err(Box::new(std::io::Error::other(format!(
-                "cd: {}: Not a directory",
+                "{}: Not a directory",
                 target_dir
             ))));
         }
@@ -62,7 +62,7 @@ impl Command for CdCommand {
         if args.len() > 1 {
             return Err(Box::new(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
-                "cd: too many arguments",
+                "too many arguments",
             )));
         }
         Ok(())

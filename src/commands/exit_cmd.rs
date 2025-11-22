@@ -21,7 +21,7 @@ impl Command for ExitCommand {
         if args.len() > 1 {
             return Err(Box::new(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
-                "exit: too many arguments",
+                "too many arguments",
             )));
         }
         if args
@@ -32,7 +32,7 @@ impl Command for ExitCommand {
         {
             return Err(Box::new(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
-                "exit: invalid argument",
+                "invalid argument",
             )));
         }
         Ok(())

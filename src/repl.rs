@@ -27,7 +27,7 @@ pub(crate) fn run_repl(state: &mut State) -> Result<(), Error> {
                 };
 
                 if let Err(err) = validation_result {
-                    eprintln!("{}", err);
+                    eprintln!("{}: {}", name, err);
                     continue;
                 }
 
