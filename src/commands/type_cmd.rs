@@ -1,6 +1,6 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::commands::Command;
 use crate::state::State;
@@ -9,61 +9,65 @@ pub const NAME: &str = "type";
 
 pub struct TypeCommand {}
 
-fn file_exists_in_directory(directory_path: &Path, filename: &str) -> bool {
-    let mut full_path = PathBuf::from(directory_path);
-    full_path.push(filename);
-    full_path.exists()
-}
-
 impl Command for TypeCommand {
-    fn execute(&self, args: Vec<String>, state: &mut State) {
+    fn execute(
+        &self,
+        args: Vec<String>,
+        state: &mut State,
+    ) -> Result<i32, Box<dyn std::error::Error>> {
+        let paths = if let Some(paths) = state.env.get("PATH") {
+            paths
+        } else {
+            ""
+        };
         for arg in &args {
-            let command = state.command_dispatcher.get_command(arg);
-            if let Some(_command) = command {
+            if state.command_dispatcher.get_command(arg).is_some() {
                 println!("{} is a shell builtin", arg);
-                return;
-            }
-            if let Some(paths) = state.env.get("PATH") {
-                for path in paths.split(":") {
-                    if file_exists_in_directory(Path::new(path), arg) {
-                        match fs::read_dir(path) {
-                            Ok(entries) => {
-                                for entry in entries {
-                                    match entry {
-                                        Ok(dir_entry) => {
-                                            let entry_path = dir_entry.path();
-                                            if *entry_path.file_name().unwrap() == **arg {
-                                                match dir_entry.metadata() {
-                                                    Ok(metadata) => {
-                                                        if metadata.permissions().mode() & 0o111
-                                                            != 0
-                                                        {
-                                                            println!(
-                                                                "{} is {}",
-                                                                arg,
-                                                                entry_path.display()
-                                                            );
-                                                            return;
-                                                        }
-                                                    }
-                                                    _ => continue,
-                                                }
-                                            }
-                                        }
-                                        _ => continue,
-                                    }
-                                }
-                            }
-                            _ => continue,
-                        }
-                    }
-                }
+                continue;
             };
+            if let Some(file_path) = find_executable_in_path(arg, paths) {
+                println!("{} is {}", arg, file_path.display());
+                continue;
+            }
             println!("{}: not found", arg);
         }
+        Ok(0)
     }
 
     fn validate(&self, _args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
         Ok(())
     }
+}
+
+fn find_executable_in_path(filename: &str, paths: &str) -> Option<std::path::PathBuf> {
+    for path_str in paths.split(":") {
+        let path = Path::new(path_str);
+
+        // Try to read directory entries
+        let entries = fs::read_dir(path).ok()?;
+        for entry in entries.flatten() {
+            let entry_path = entry.path();
+
+            // Check if filename matches
+            let Some(entry_filename) = entry_path.file_name() else {
+                continue;
+            };
+            if entry_filename != filename {
+                continue;
+            };
+
+            // Check if it's executable
+            if is_executable(&entry_path) {
+                return Some(entry_path);
+            }
+        }
+    }
+    None
+}
+
+/// Check if a file is executable (has execute permission)
+fn is_executable(path: &Path) -> bool {
+    fs::metadata(path)
+        .map(|m| m.permissions().mode() & 0o111 != 0)
+        .unwrap_or(false)
 }

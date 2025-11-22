@@ -4,9 +4,13 @@ pub const NAME: &str = "exit";
 pub struct ExitCommand {}
 
 impl Command for ExitCommand {
-    fn execute(&self, args: Vec<String>, _state: &mut State) {
+    fn execute(
+        &self,
+        args: Vec<String>,
+        _state: &mut State,
+    ) -> Result<i32, Box<dyn std::error::Error>> {
         let code: i32 = args.get(0).unwrap_or(&"0".to_string()).parse().unwrap_or(0);
-        std::process::exit(code);
+        Ok(code)
     }
 
     fn validate(&self, args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {

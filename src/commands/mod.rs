@@ -11,7 +11,11 @@ pub mod exit_cmd;
 pub mod type_cmd;
 
 pub trait Command {
-    fn execute(&self, args: Vec<String>, state: &mut State);
+    fn execute(
+        &self,
+        args: Vec<String>,
+        state: &mut State,
+    ) -> Result<i32, Box<dyn std::error::Error>>;
     fn validate(&self, args: Vec<String>) -> Result<(), Box<dyn std::error::Error>>;
 }
 
