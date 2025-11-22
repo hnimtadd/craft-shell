@@ -46,7 +46,8 @@ impl Command for ExecutableCommand {
             )));
         };
         // TODO: propagate status code to last exit code of state.
-        let _ = std::process::Command::new(file_name).args(&args).spawn()?;
+        let mut child = std::process::Command::new(file_name).args(&args).spawn()?;
+        child.wait()?;
         Ok(None)
     }
     fn validate(&self, _args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
