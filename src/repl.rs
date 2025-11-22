@@ -1,8 +1,9 @@
 use std::io::Write;
 use std::io::{self, Error};
-use std::process::exit;
 
-pub(crate) fn run_repl() -> Result<(), Error> {
+use crate::state::State;
+
+pub(crate) fn run_repl(state: &mut State) -> Result<(), Error> {
     loop {
         print!("$ ");
         io::stdout().flush()?;
@@ -14,26 +15,23 @@ pub(crate) fn run_repl() -> Result<(), Error> {
         stdin.read_line(&mut input)?;
         let cmd = input.trim();
         let mut args = cmd.split(' ');
-        match args.next() {
-            Some("exit") => {
-                let code = args.next();
-                match code {
-                    None => {
-                        exit(0);
-                    }
-                    Some(val) => {
-                        let exit_code: i32 = val.parse().unwrap_or(0);
-                        exit(exit_code);
-                    }
+
+        if let Some(name) = args.next() {
+            let args_vec: Vec<String> = args.map(|s| s.to_string()).collect();
+
+            // Get command (returns Rc, no borrow of state)
+            if let Some(command) = state.command_dispatcher.get_command(name) {
+                // Validate
+                if let Err(err) = command.validate(args_vec.clone()) {
+                    println!("{}", err);
+                    continue;
                 }
+
+                // Execute - now we can pass &mut state because command is an owned Rc
+                command.execute(args_vec, state);
+            } else {
+                println!("{}: command not found", name);
             }
-            Some("echo") => {
-                println!("{}", args.collect::<Vec<&str>>().join(" "));
-            }
-            Some(_) => {
-                println!("{}: command not found", cmd)
-            }
-            _ => {}
         }
     }
 }
