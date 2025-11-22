@@ -28,7 +28,7 @@ pub(crate) fn run_repl() -> Result<(), Error> {
                 }
             }
             Some("echo") => {
-                println!("{}", args.next().unwrap_or(""));
+                println!("{}", args.collect::<Vec<&str>>().join(" "));
             }
             Some(_) => {
                 println!("{}: command not found", cmd)
