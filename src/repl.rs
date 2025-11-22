@@ -38,13 +38,7 @@ pub(crate) fn run_repl(state: &mut State) -> Result<(), Error> {
                 };
 
                 match result {
-                    Ok(Some(status_code)) => {
-                        // Exit command returns a status code to exit the shell
-                        std::process::exit(status_code);
-                    }
-                    Ok(None) => {
-                        // Command executed successfully, continue
-                    }
+                    Ok(status_code) => state.last_exit_code = status_code,
                     Err(err) => {
                         eprintln!("{}: {}", name, err);
                     }

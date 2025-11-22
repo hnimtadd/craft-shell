@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use crate::{
     commands::{
-        echo_cmd::EchoCommand, exit_cmd::ExitCommand, type_cmd::TypeCommand,
+        echo_cmd::EchoCommand, exit_cmd::ExitCommand, pwd_cmd::PWDCommand, type_cmd::TypeCommand,
         utils::find_executable_in_path,
     },
     state::State,
@@ -12,6 +12,7 @@ use crate::{
 
 pub mod echo_cmd;
 pub mod exit_cmd;
+pub mod pwd_cmd;
 pub mod type_cmd;
 pub mod utils;
 
@@ -20,7 +21,7 @@ pub trait Command {
         &self,
         args: Vec<String>,
         state: &mut State,
-    ) -> Result<Option<i32>, Box<dyn std::error::Error>>;
+    ) -> Result<i32, Box<dyn std::error::Error>>;
     fn validate(&self, args: Vec<String>) -> Result<(), Box<dyn std::error::Error>>;
 }
 
@@ -38,7 +39,7 @@ impl Command for ExecutableCommand {
         &self,
         args: Vec<String>,
         _state: &mut State,
-    ) -> Result<Option<i32>, Box<dyn std::error::Error>> {
+    ) -> Result<i32, Box<dyn std::error::Error>> {
         let Some(file_name) = &self.path.file_name() else {
             return Err(Box::new(std::io::Error::new(
                 std::io::ErrorKind::Other,
@@ -47,8 +48,8 @@ impl Command for ExecutableCommand {
         };
         // TODO: propagate status code to last exit code of state.
         let mut child = std::process::Command::new(file_name).args(&args).spawn()?;
-        child.wait()?;
-        Ok(None)
+        let status = child.wait()?;
+        Ok(status.code().unwrap_or(0))
     }
     fn validate(&self, _args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
         // External executables don't need argument validation
@@ -60,18 +61,15 @@ pub struct CommandDispatcher {
     command_map: HashMap<String, Rc<dyn Command>>,
 }
 
-pub const ECHO_COMMAND: &str = echo_cmd::NAME;
-pub const EXIT_COMMAND: &str = exit_cmd::NAME;
-pub const TYPE_COMMAND: &str = type_cmd::NAME;
-
 impl CommandDispatcher {
     pub fn new() -> Self {
         let mut command_dispatcher = Self {
             command_map: HashMap::new(),
         };
-        command_dispatcher.register_command(ECHO_COMMAND, Rc::new(EchoCommand {}));
-        command_dispatcher.register_command(EXIT_COMMAND, Rc::new(ExitCommand {}));
-        command_dispatcher.register_command(TYPE_COMMAND, Rc::new(TypeCommand {}));
+        command_dispatcher.register_command(echo_cmd::NAME, Rc::new(EchoCommand {}));
+        command_dispatcher.register_command(exit_cmd::NAME, Rc::new(ExitCommand {}));
+        command_dispatcher.register_command(type_cmd::NAME, Rc::new(TypeCommand {}));
+        command_dispatcher.register_command(pwd_cmd::NAME, Rc::new(PWDCommand {}));
         command_dispatcher
     }
 

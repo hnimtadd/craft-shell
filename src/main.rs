@@ -12,7 +12,9 @@ use state::State;
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let command_dispatcher = CommandDispatcher::new();
     let env_vars = env::vars().collect::<HashMap<String, String>>();
-    let mut state = State::new(command_dispatcher, env_vars);
+    let curr_dir = env::current_dir()?;
+
+    let mut state = State::new(command_dispatcher, env_vars, curr_dir);
     run_repl(&mut state)?;
     Ok(())
 }
