@@ -34,39 +34,9 @@ pub(crate) fn run_repl(state: &mut State) -> Result<(), std::io::Error> {
                 name,
                 args,
                 redirects: _,
-            } => {
-                // Convert tokens to strings for command execution
-
-                if let Some(kind) = state.command_dispatcher.resolve_command(&name, state) {
-                    // Validate arguments first
-                    let validation_result = match &kind {
-                        Kind::Builtin(cmd) => cmd.validate(args.clone()),
-                        Kind::Executable(command) => command.validate(args.clone()),
-                    };
-
-                    if let Err(err) = validation_result {
-                        eprintln!("{}: {}", name, err);
-                        continue;
-                    }
-
-                    // Execute the command
-                    let result = match kind {
-                        Kind::Builtin(cmd) => cmd.execute(args, state),
-                        Kind::Executable(command) => command.execute(args, state),
-                    };
-
-                    match result {
-                        Ok(status_code) => state.last_exit_code = status_code,
-                        Err(err) => {
-                            eprintln!("{}: {}", name, err);
-                        }
-                    }
-                    continue;
-                }
-                println!("{}: not found", name);
-            }
+            } => execute_simple_command(&name, &args, state)?,
             AST::Pipeline { commands } => {
-                assert!(commands.len() == 1);
+                assert!(commands.len() == 1, "Only handle 1 command right now");
                 let AST::SimpleCommand {
                     name,
                     args,
@@ -75,36 +45,41 @@ pub(crate) fn run_repl(state: &mut State) -> Result<(), std::io::Error> {
                 else {
                     continue;
                 };
-                // Convert tokens to strings for command execution
-
-                if let Some(kind) = state.command_dispatcher.resolve_command(&name, state) {
-                    // Validate arguments first
-                    let validation_result = match &kind {
-                        Kind::Builtin(cmd) => cmd.validate(args.clone()),
-                        Kind::Executable(command) => command.validate(args.clone()),
-                    };
-
-                    if let Err(err) = validation_result {
-                        eprintln!("{}: {}", name, err);
-                        continue;
-                    }
-
-                    // Execute the command
-                    let result = match kind {
-                        Kind::Builtin(cmd) => cmd.execute(args.clone(), state),
-                        Kind::Executable(command) => command.execute(args.clone(), state),
-                    };
-
-                    match result {
-                        Ok(status_code) => state.last_exit_code = status_code,
-                        Err(err) => {
-                            eprintln!("{}: {}", name, err);
-                        }
-                    }
-                    continue;
-                }
-                println!("{}: not found", name);
+                execute_simple_command(name, args, state)?;
             }
         }
     }
+}
+
+fn execute_simple_command(
+    name: &str,
+    args: &[String],
+    state: &mut State,
+) -> Result<(), std::io::Error> {
+    if let Some(kind) = state.command_dispatcher.resolve_command(name, state) {
+        // Validate
+        let validation_result = match &kind {
+            Kind::Builtin(cmd) => cmd.validate(args.to_vec()),
+            Kind::Executable(command) => command.validate(args.to_vec()),
+        };
+
+        if let Err(err) = validation_result {
+            eprintln!("{}: {}", name, err);
+            return Ok(());
+        }
+
+        // Execute
+        let result = match kind {
+            Kind::Builtin(cmd) => cmd.execute(args.to_vec(), state),
+            Kind::Executable(command) => command.execute(args.to_vec(), state),
+        };
+
+        match result {
+            Ok(status_code) => state.last_exit_code = status_code,
+            Err(err) => eprintln!("{}: {}", name, err),
+        }
+    } else {
+        println!("{}: not found", name);
+    }
+    Ok(())
 }
