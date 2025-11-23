@@ -5,10 +5,12 @@ enum State {
     Normal,
     SingleQuote,
     DoubleQuote,
+    Escape,
 }
 const SINGLE_QUOTE: char = '\'';
 const DOUBLE_QUOTE: char = '"';
 const WHITE_SPACE: char = ' ';
+const BACKSLASH: char = '\\';
 
 impl ShLex {
     pub fn new() -> Self {
@@ -50,19 +52,37 @@ impl ShLex {
                         }
                     }
                 }
-                WHITE_SPACE => {
-                    if state == State::Normal {
-                        // In normal state, whitespace separates tokens
-                        if !current_token.is_empty() {
-                            tokens.push(current_token);
-                            current_token = String::new();
-                        }
-                    } else {
-                        // Inside quotes, whitespace is part of the token
+                BACKSLASH => match state {
+                    State::Normal => {
+                        state = State::Escape;
+                    }
+                    _ => {
                         current_token.push(ch);
+                    }
+                },
+                WHITE_SPACE => {
+                    match state {
+                        State::Normal => {
+                            // In normal state, whitespace separates tokens
+                            if !current_token.is_empty() {
+                                tokens.push(current_token);
+                                current_token = String::new();
+                            }
+                        }
+                        State::Escape => {
+                            current_token.push(ch);
+                            state = State::Normal;
+                        }
+                        _ => {
+                            // Inside quotes, whitespace, escape is part of the token
+                            current_token.push(ch);
+                        }
                     }
                 }
                 _ => {
+                    if state == State::Escape {
+                        state = State::Normal;
+                    }
                     current_token.push(ch);
                 }
             }
