@@ -13,13 +13,12 @@ pub struct State {
 impl State {
     pub fn new(
         command_dispatcher: CommandDispatcher,
-        lexer: ShLex,
         env: HashMap<String, String>,
         dir: PathBuf,
     ) -> Self {
         Self {
             command_dispatcher,
-            lexer,
+            lexer: ShLex::new(),
             env,
             last_exit_code: 0,
             curr_dir: dir,
