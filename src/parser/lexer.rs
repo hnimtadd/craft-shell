@@ -64,6 +64,14 @@ impl ShLex {
                         State::Normal => {
                             current_token.push(next_char);
                         }
+                        State::DoubleQuote => match next_char {
+                            '"' | '\\' => {
+                                current_token.push(next_char);
+                            }
+                            _ => {
+                                panic!("TODO: Handle escape in dobule quote");
+                            }
+                        },
                         _ => {
                             current_token.push(ch);
                             current_token.push(next_char);
