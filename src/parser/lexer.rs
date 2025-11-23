@@ -29,10 +29,9 @@ impl ShLex {
                                 tokens.push(current_token);
                             }
                             state = State::SingleQuote;
-                            current_token = ch.to_string();
+                            current_token = String::new();
                         }
                         State::SingleQuote => {
-                            current_token.push(ch);
                             tokens.push(current_token);
                             current_token = String::new();
                             state = State::Normal;
@@ -50,10 +49,9 @@ impl ShLex {
                                 tokens.push(current_token);
                             }
                             state = State::DoubleQuote;
-                            current_token = ch.to_string();
+                            current_token = String::new();
                         }
                         State::DoubleQuote => {
-                            current_token.push(ch);
                             tokens.push(current_token);
                             current_token = String::new();
                             state = State::Normal;
