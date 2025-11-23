@@ -25,19 +25,13 @@ impl ShLex {
                 SINGLE_QUOTE => {
                     match state {
                         State::Normal => {
-                            if !current_token.is_empty() {
-                                tokens.push(current_token);
-                            }
                             state = State::SingleQuote;
-                            current_token = String::new();
                         }
                         State::SingleQuote => {
-                            tokens.push(current_token);
-                            current_token = String::new();
                             state = State::Normal;
                         }
                         _ => {
-                            // Inside double quotes, treat single quote as literal
+                            // Inside other context, treat single quote as literal
                             current_token.push(ch);
                         }
                     }
@@ -45,19 +39,13 @@ impl ShLex {
                 DOUBLE_QUOTE => {
                     match state {
                         State::Normal => {
-                            if !current_token.is_empty() {
-                                tokens.push(current_token);
-                            }
                             state = State::DoubleQuote;
-                            current_token = String::new();
                         }
                         State::DoubleQuote => {
-                            tokens.push(current_token);
-                            current_token = String::new();
                             state = State::Normal;
                         }
                         _ => {
-                            // Inside single quotes, treat double quote as literal
+                            // Inside other context, treat double quote as literal
                             current_token.push(ch);
                         }
                     }
