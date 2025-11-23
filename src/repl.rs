@@ -14,11 +14,13 @@ pub(crate) fn run_repl(state: &mut State) -> Result<(), Error> {
         let mut input = String::new();
 
         stdin.read_line(&mut input)?;
-        let cmd = input.trim();
-        let mut args = cmd.split(' ');
+        let tokens = state.lexer.split(&input);
+        if tokens.len() == 0 {
+            continue;
+        }
 
-        if let Some(name) = args.next() {
-            let args_vec: Vec<String> = args.map(|s| s.to_string()).collect();
+        if let Some(name) = tokens.first() {
+            let args_vec: Vec<String> = tokens[1..].to_vec();
             if let Some(kind) = state.command_dispatcher.resolve_command(name, state) {
                 // Validate arguments first
                 let validation_result = match &kind {
