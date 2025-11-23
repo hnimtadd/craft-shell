@@ -69,7 +69,8 @@ impl ShLex {
                                 current_token.push(next_char);
                             }
                             _ => {
-                                panic!("TODO: Handle escape in dobule quote");
+                                current_token.push(ch);
+                                current_token.push(next_char);
                             }
                         },
                         _ => {
