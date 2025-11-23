@@ -15,7 +15,7 @@ pub(crate) fn run_repl(state: &mut State) -> Result<(), Error> {
 
         stdin.read_line(&mut input)?;
         let tokens = state.lexer.split(&input);
-        if tokens.len() == 0 {
+        if tokens.is_empty() {
             continue;
         }
 
