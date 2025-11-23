@@ -5,7 +5,6 @@ enum State {
     Normal,
     SingleQuote,
     DoubleQuote,
-    Escape,
 }
 const SINGLE_QUOTE: char = '\'';
 const DOUBLE_QUOTE: char = '"';
@@ -22,7 +21,12 @@ impl ShLex {
         let mut current_token = String::new();
         let mut state = State::Normal;
 
-        for ch in input.trim().chars() {
+        let mut chars = input.trim().chars().peekable();
+        loop {
+            let Some(ch) = chars.next() else {
+                break;
+            };
+
             match ch {
                 SINGLE_QUOTE => {
                     match state {
@@ -52,14 +56,20 @@ impl ShLex {
                         }
                     }
                 }
-                BACKSLASH => match state {
-                    State::Normal => {
-                        state = State::Escape;
+                BACKSLASH => {
+                    let Some(next_char) = chars.next() else {
+                        panic!("TODO: Handle single escape");
+                    };
+                    match state {
+                        State::Normal => {
+                            current_token.push(next_char);
+                        }
+                        _ => {
+                            current_token.push(ch);
+                            current_token.push(next_char);
+                        }
                     }
-                    _ => {
-                        current_token.push(ch);
-                    }
-                },
+                }
                 WHITE_SPACE => {
                     match state {
                         State::Normal => {
@@ -69,10 +79,6 @@ impl ShLex {
                                 current_token = String::new();
                             }
                         }
-                        State::Escape => {
-                            current_token.push(ch);
-                            state = State::Normal;
-                        }
                         _ => {
                             // Inside quotes, whitespace, escape is part of the token
                             current_token.push(ch);
@@ -80,9 +86,6 @@ impl ShLex {
                     }
                 }
                 _ => {
-                    if state == State::Escape {
-                        state = State::Normal;
-                    }
                     current_token.push(ch);
                 }
             }
@@ -105,4 +108,3 @@ mod tests {
         assert_eq!(tokens, vec!["echo", "'Hello, world!'"]);
     }
 }
-
