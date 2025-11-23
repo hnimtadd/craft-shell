@@ -115,6 +115,7 @@ impl Parser {
     }
 }
 // AST Nodes
+#[derive(Debug)]
 pub enum AST {
     SimpleCommand {
         name: String,
@@ -155,12 +156,19 @@ mod tests {
         let mut parser = Parser::new(tokens);
         let ast = parser.parse().unwrap();
 
+        // Parser wraps everything in Pipeline
         match ast {
-            AST::SimpleCommand { name, args, .. } => {
-                assert_eq!(name, "echo");
-                assert_eq!(args, vec!["hello", "world"]);
+            AST::Pipeline { commands } => {
+                assert_eq!(commands.len(), 1);
+                match &commands[0] {
+                    AST::SimpleCommand { name, args, .. } => {
+                        assert_eq!(name, "echo");
+                        assert_eq!(args, &vec!["hello".to_string(), "world".to_string()]);
+                    }
+                    _ => panic!("Expected SimpleCommand inside Pipeline"),
+                }
             }
-            _ => panic!("Expected Simple command"),
+            _ => panic!("Expected Pipeline"),
         }
     }
 
@@ -199,18 +207,25 @@ mod tests {
         let mut parser = Parser::new(tokens);
         let ast = parser.parse().unwrap();
 
+        // Parser wraps everything in Pipeline
         match ast {
-            AST::SimpleCommand {
-                name,
-                args,
-                redirects,
-            } => {
-                assert_eq!(name, "echo");
-                assert_eq!(args, vec!["hello"]);
-                assert_eq!(redirects.len(), 1);
-                assert_eq!(redirects[0].target, "output.txt");
+            AST::Pipeline { commands } => {
+                assert_eq!(commands.len(), 1);
+                match &commands[0] {
+                    AST::SimpleCommand {
+                        name,
+                        args,
+                        redirects,
+                    } => {
+                        assert_eq!(name, "echo");
+                        assert_eq!(args, &vec!["hello".to_string()]);
+                        assert_eq!(redirects.len(), 1);
+                        assert_eq!(redirects[0].target, "output.txt");
+                    }
+                    _ => panic!("Expected SimpleCommand inside Pipeline"),
+                }
             }
-            _ => panic!("Expected Simple command with redirect"),
+            _ => panic!("Expected Pipeline"),
         }
     }
 }

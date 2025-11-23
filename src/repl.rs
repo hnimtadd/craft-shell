@@ -28,6 +28,7 @@ pub(crate) fn run_repl(state: &mut State) -> Result<(), std::io::Error> {
                 continue;
             }
         };
+        println!("{:?}", ast);
 
         match ast {
             AST::SimpleCommand {

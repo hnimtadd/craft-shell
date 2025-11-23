@@ -10,6 +10,9 @@ const SINGLE_QUOTE: char = '\'';
 const DOUBLE_QUOTE: char = '"';
 const WHITE_SPACE: char = ' ';
 const BACKSLASH: char = '\\';
+const PIPE: char = '|';
+const GREATER: char = '>';
+const LESS: char = '<';
 
 #[derive(Debug, PartialEq, Clone)]
 pub enum Token {
@@ -153,6 +156,44 @@ impl ShLex {
                         }
                     }
                 }
+                PIPE => match state {
+                    State::Normal => {
+                        if !current_token.is_empty() {
+                            tokens.push(Token::Word(current_token));
+                            current_token = String::new();
+                        }
+                        tokens.push(Token::Pipe);
+                    }
+                    _ => current_token.push(ch),
+                },
+                GREATER => {
+                    match state {
+                        State::Normal => {
+                            if !current_token.is_empty() {
+                                tokens.push(Token::Word(current_token));
+                                current_token = String::new();
+                            }
+                            // Check for >>
+                            if chars.peek() == Some(&'>') {
+                                chars.next();
+                                tokens.push(Token::RedirectAppend);
+                            } else {
+                                tokens.push(Token::RedirectOut);
+                            }
+                        }
+                        _ => current_token.push(ch),
+                    }
+                }
+                LESS => match state {
+                    State::Normal => {
+                        if !current_token.is_empty() {
+                            tokens.push(Token::Word(current_token));
+                            current_token = String::new();
+                        }
+                        tokens.push(Token::RedirectIn);
+                    }
+                    _ => current_token.push(ch),
+                },
                 _ => {
                     current_token.push(ch);
                 }
