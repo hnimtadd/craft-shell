@@ -24,11 +24,11 @@ pub enum Token {
     #[allow(unused)]
     Pipe, // |
     #[allow(unused)]
-    RedirectOut, // >
+    RedirectOut(Option<u8>), // >
     #[allow(unused)]
-    RedirectIn, // <
+    RedirectIn(Option<u8>), // <
     #[allow(unused)]
-    RedirectAppend, //>>
+    RedirectAppend(Option<u8>), //>>
 }
 
 impl Token {
@@ -41,9 +41,9 @@ impl Token {
             Token::SingleQuote(s) => s.clone(),
             Token::DoubleQuote(s) => s.clone(),
             Token::Pipe => "|".to_string(),
-            Token::RedirectOut => ">".to_string(),
-            Token::RedirectIn => "<".to_string(),
-            Token::RedirectAppend => ">>".to_string(),
+            Token::RedirectOut(_) => ">".to_string(),
+            Token::RedirectIn(_) => "<".to_string(),
+            Token::RedirectAppend(_) => ">>".to_string(),
         }
     }
 
@@ -169,16 +169,23 @@ impl ShLex {
                 GREATER => {
                     match state {
                         State::Normal => {
+                            let mut fd = None;
                             if !current_token.is_empty() {
-                                tokens.push(Token::Word(current_token));
-                                current_token = String::new();
+                                // if current_token is a number, then it might be a fd
+                                if let Ok(val) = current_token.parse::<u8>() {
+                                    fd = Some(val);
+                                    current_token = String::new();
+                                } else {
+                                    tokens.push(Token::Word(current_token));
+                                    current_token = String::new();
+                                }
                             }
                             // Check for >>
                             if chars.peek() == Some(&'>') {
                                 chars.next();
-                                tokens.push(Token::RedirectAppend);
+                                tokens.push(Token::RedirectAppend(fd));
                             } else {
-                                tokens.push(Token::RedirectOut);
+                                tokens.push(Token::RedirectOut(fd));
                             }
                         }
                         _ => current_token.push(ch),
@@ -186,11 +193,17 @@ impl ShLex {
                 }
                 LESS => match state {
                     State::Normal => {
+                        let mut fd = None;
                         if !current_token.is_empty() {
-                            tokens.push(Token::Word(current_token));
+                            // if current_token is a number, then it might be a fd
+                            if let Ok(val) = current_token.parse::<u8>() {
+                                fd = Some(val);
+                            } else {
+                                tokens.push(Token::Word(current_token));
+                            }
                             current_token = String::new();
                         }
-                        tokens.push(Token::RedirectIn);
+                        tokens.push(Token::RedirectIn(fd));
                     }
                     _ => current_token.push(ch),
                 },
@@ -274,6 +287,229 @@ mod tests {
             vec![
                 Token::Word("echo".to_string()),
                 Token::DoubleQuote(r#"hello"world"#.to_string())
+            ]
+        );
+    }
+
+    // ===== Redirect Tests =====
+
+    #[test]
+    fn test_redirect_out_default() {
+        let lexer = ShLex::new();
+        let tokens = lexer.split("echo hello > output.txt");
+        assert_eq!(
+            tokens,
+            vec![
+                Token::Word("echo".to_string()),
+                Token::Word("hello".to_string()),
+                Token::RedirectOut(None),  // Default fd (1)
+                Token::Word("output.txt".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn test_redirect_out_explicit_stdout() {
+        let lexer = ShLex::new();
+        let tokens = lexer.split("echo hello 1> output.txt");
+        assert_eq!(
+            tokens,
+            vec![
+                Token::Word("echo".to_string()),
+                Token::Word("hello".to_string()),
+                Token::RedirectOut(Some(1)),  // Explicit fd 1
+                Token::Word("output.txt".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn test_redirect_out_stderr() {
+        let lexer = ShLex::new();
+        let tokens = lexer.split("cat nonexistent 2> errors.txt");
+        assert_eq!(
+            tokens,
+            vec![
+                Token::Word("cat".to_string()),
+                Token::Word("nonexistent".to_string()),
+                Token::RedirectOut(Some(2)),  // Explicit fd 2
+                Token::Word("errors.txt".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn test_redirect_out_no_space() {
+        let lexer = ShLex::new();
+        let tokens = lexer.split("echo hello>output.txt");
+        assert_eq!(
+            tokens,
+            vec![
+                Token::Word("echo".to_string()),
+                Token::Word("hello".to_string()),
+                Token::RedirectOut(None),
+                Token::Word("output.txt".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn test_redirect_out_fd_no_space() {
+        let lexer = ShLex::new();
+        let tokens = lexer.split("cmd 2>errors.txt");
+        assert_eq!(
+            tokens,
+            vec![
+                Token::Word("cmd".to_string()),
+                Token::RedirectOut(Some(2)),
+                Token::Word("errors.txt".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn test_redirect_in_default() {
+        let lexer = ShLex::new();
+        let tokens = lexer.split("cat < input.txt");
+        assert_eq!(
+            tokens,
+            vec![
+                Token::Word("cat".to_string()),
+                Token::RedirectIn(None),  // Default fd (0)
+                Token::Word("input.txt".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn test_redirect_in_explicit() {
+        let lexer = ShLex::new();
+        let tokens = lexer.split("cat 0< input.txt");
+        assert_eq!(
+            tokens,
+            vec![
+                Token::Word("cat".to_string()),
+                Token::RedirectIn(Some(0)),  // Explicit fd 0
+                Token::Word("input.txt".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn test_redirect_append_default() {
+        let lexer = ShLex::new();
+        let tokens = lexer.split("echo hello >> log.txt");
+        assert_eq!(
+            tokens,
+            vec![
+                Token::Word("echo".to_string()),
+                Token::Word("hello".to_string()),
+                Token::RedirectAppend(None),  // Default fd (1)
+                Token::Word("log.txt".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn test_redirect_append_stderr() {
+        let lexer = ShLex::new();
+        let tokens = lexer.split("cmd 2>> errors.txt");
+        assert_eq!(
+            tokens,
+            vec![
+                Token::Word("cmd".to_string()),
+                Token::RedirectAppend(Some(2)),  // Explicit fd 2
+                Token::Word("errors.txt".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn test_redirect_to_fd() {
+        let lexer = ShLex::new();
+        let tokens = lexer.split("cmd 2>&1");
+        assert_eq!(
+            tokens,
+            vec![
+                Token::Word("cmd".to_string()),
+                Token::RedirectOut(Some(2)),  // fd 2
+                Token::Word("&1".to_string())  // Target is &1 (parser will handle)
+            ]
+        );
+    }
+
+    #[test]
+    fn test_multiple_redirects() {
+        let lexer = ShLex::new();
+        let tokens = lexer.split("cmd > out.txt 2> err.txt");
+        assert_eq!(
+            tokens,
+            vec![
+                Token::Word("cmd".to_string()),
+                Token::RedirectOut(None),
+                Token::Word("out.txt".to_string()),
+                Token::RedirectOut(Some(2)),
+                Token::Word("err.txt".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn test_redirect_with_quotes() {
+        let lexer = ShLex::new();
+        let tokens = lexer.split(r#"echo hello > "my file.txt""#);
+        assert_eq!(
+            tokens,
+            vec![
+                Token::Word("echo".to_string()),
+                Token::Word("hello".to_string()),
+                Token::RedirectOut(None),
+                Token::DoubleQuote("my file.txt".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn test_combined_input_output() {
+        let lexer = ShLex::new();
+        let tokens = lexer.split("sort < input.txt > output.txt");
+        assert_eq!(
+            tokens,
+            vec![
+                Token::Word("sort".to_string()),
+                Token::RedirectIn(None),
+                Token::Word("input.txt".to_string()),
+                Token::RedirectOut(None),
+                Token::Word("output.txt".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn test_redirect_before_command() {
+        let lexer = ShLex::new();
+        let tokens = lexer.split("> output.txt echo hello");
+        assert_eq!(
+            tokens,
+            vec![
+                Token::RedirectOut(None),
+                Token::Word("output.txt".to_string()),
+                Token::Word("echo".to_string()),
+                Token::Word("hello".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn test_number_not_followed_by_redirect() {
+        let lexer = ShLex::new();
+        let tokens = lexer.split("echo 123 hello");
+        assert_eq!(
+            tokens,
+            vec![
+                Token::Word("echo".to_string()),
+                Token::Word("123".to_string()),
+                Token::Word("hello".to_string())
             ]
         );
     }
