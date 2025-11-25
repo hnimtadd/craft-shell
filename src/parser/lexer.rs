@@ -29,6 +29,8 @@ pub enum Token {
     RedirectIn(Option<u8>), // <
     #[allow(unused)]
     RedirectAppend(Option<u8>), //>>
+    #[allow(unused)]
+    Whitespace,
 }
 
 impl Token {
@@ -37,6 +39,7 @@ impl Token {
     #[allow(unused)]
     pub fn as_string(&self) -> String {
         match self {
+            Token::Whitespace => " ".to_string(),
             Token::Word(s) => s.clone(),
             Token::SingleQuote(s) => s.clone(),
             Token::DoubleQuote(s) => s.clone(),
@@ -80,6 +83,7 @@ impl ShLex {
                             // Push any pending word token
                             if !current_token.is_empty() {
                                 tokens.push(Token::Word(current_token));
+                                tokens.push(Token::Whitespace);
                                 current_token = String::new();
                             }
                             state = State::SingleQuote;
@@ -102,6 +106,7 @@ impl ShLex {
                             // Push any pending word token
                             if !current_token.is_empty() {
                                 tokens.push(Token::Word(current_token));
+                                tokens.push(Token::Whitespace);
                                 current_token = String::new();
                             }
                             state = State::DoubleQuote;
@@ -149,6 +154,7 @@ impl ShLex {
                                 tokens.push(Token::Word(current_token));
                                 current_token = String::new();
                             }
+                            tokens.push(Token::Whitespace);
                         }
                         _ => {
                             // Inside quotes, whitespace, escape is part of the token
@@ -214,6 +220,12 @@ impl ShLex {
         }
         if !current_token.is_empty() {
             tokens.push(Token::Word(current_token));
+            tokens.push(Token::Whitespace);
+        }
+
+        // Remove trailing whitespace
+        if let Some(Token::Whitespace) = tokens.last() {
+            tokens.pop();
         }
         tokens
     }
@@ -231,6 +243,7 @@ mod tests {
             tokens,
             vec![
                 Token::Word("echo".to_string()),
+                Token::Whitespace,
                 Token::SingleQuote("Hello, world!".to_string())
             ]
         );
@@ -244,6 +257,7 @@ mod tests {
             tokens,
             vec![
                 Token::Word("echo".to_string()),
+                Token::Whitespace,
                 Token::DoubleQuote("Hello, world!".to_string())
             ]
         );
@@ -257,8 +271,11 @@ mod tests {
             tokens,
             vec![
                 Token::Word("echo".to_string()),
+                Token::Whitespace,
                 Token::SingleQuote("single".to_string()),
+                Token::Whitespace,
                 Token::DoubleQuote("double".to_string()),
+                Token::Whitespace,
                 Token::Word("word".to_string())
             ]
         );
@@ -272,7 +289,9 @@ mod tests {
             tokens,
             vec![
                 Token::Word("echo".to_string()),
+                Token::Whitespace,
                 Token::SingleQuote("hello world".to_string()),
+                Token::Whitespace,
                 Token::DoubleQuote("foo bar".to_string())
             ]
         );
@@ -286,6 +305,7 @@ mod tests {
             tokens,
             vec![
                 Token::Word("echo".to_string()),
+                Token::Whitespace,
                 Token::DoubleQuote(r#"hello"world"#.to_string())
             ]
         );
@@ -301,8 +321,11 @@ mod tests {
             tokens,
             vec![
                 Token::Word("echo".to_string()),
+                Token::Whitespace,
                 Token::Word("hello".to_string()),
-                Token::RedirectOut(None),  // Default fd (1)
+                Token::Whitespace,
+                Token::RedirectOut(None), // Default fd (1)
+                Token::Whitespace,
                 Token::Word("output.txt".to_string())
             ]
         );
@@ -316,8 +339,11 @@ mod tests {
             tokens,
             vec![
                 Token::Word("echo".to_string()),
+                Token::Whitespace,
                 Token::Word("hello".to_string()),
-                Token::RedirectOut(Some(1)),  // Explicit fd 1
+                Token::Whitespace,
+                Token::RedirectOut(Some(1)), // Explicit fd 1
+                Token::Whitespace,
                 Token::Word("output.txt".to_string())
             ]
         );
@@ -331,8 +357,11 @@ mod tests {
             tokens,
             vec![
                 Token::Word("cat".to_string()),
+                Token::Whitespace,
                 Token::Word("nonexistent".to_string()),
-                Token::RedirectOut(Some(2)),  // Explicit fd 2
+                Token::Whitespace,
+                Token::RedirectOut(Some(2)), // Explicit fd 2
+                Token::Whitespace,
                 Token::Word("errors.txt".to_string())
             ]
         );
@@ -346,6 +375,7 @@ mod tests {
             tokens,
             vec![
                 Token::Word("echo".to_string()),
+                Token::Whitespace,
                 Token::Word("hello".to_string()),
                 Token::RedirectOut(None),
                 Token::Word("output.txt".to_string())
@@ -361,6 +391,7 @@ mod tests {
             tokens,
             vec![
                 Token::Word("cmd".to_string()),
+                Token::Whitespace,
                 Token::RedirectOut(Some(2)),
                 Token::Word("errors.txt".to_string())
             ]
@@ -375,7 +406,9 @@ mod tests {
             tokens,
             vec![
                 Token::Word("cat".to_string()),
-                Token::RedirectIn(None),  // Default fd (0)
+                Token::Whitespace,
+                Token::RedirectIn(None), // Default fd (0)
+                Token::Whitespace,
                 Token::Word("input.txt".to_string())
             ]
         );
@@ -389,7 +422,9 @@ mod tests {
             tokens,
             vec![
                 Token::Word("cat".to_string()),
-                Token::RedirectIn(Some(0)),  // Explicit fd 0
+                Token::Whitespace,
+                Token::RedirectIn(Some(0)), // Explicit fd 0
+                Token::Whitespace,
                 Token::Word("input.txt".to_string())
             ]
         );
@@ -403,8 +438,11 @@ mod tests {
             tokens,
             vec![
                 Token::Word("echo".to_string()),
+                Token::Whitespace,
                 Token::Word("hello".to_string()),
-                Token::RedirectAppend(None),  // Default fd (1)
+                Token::Whitespace,
+                Token::RedirectAppend(None), // Default fd (1)
+                Token::Whitespace,
                 Token::Word("log.txt".to_string())
             ]
         );
@@ -418,7 +456,9 @@ mod tests {
             tokens,
             vec![
                 Token::Word("cmd".to_string()),
-                Token::RedirectAppend(Some(2)),  // Explicit fd 2
+                Token::Whitespace,
+                Token::RedirectAppend(Some(2)), // Explicit fd 2
+                Token::Whitespace,
                 Token::Word("errors.txt".to_string())
             ]
         );
@@ -432,7 +472,8 @@ mod tests {
             tokens,
             vec![
                 Token::Word("cmd".to_string()),
-                Token::RedirectOut(Some(2)),  // fd 2
+                Token::Whitespace,
+                Token::RedirectOut(Some(2)),   // fd 2
                 Token::Word("&1".to_string())  // Target is &1 (parser will handle)
             ]
         );
@@ -446,9 +487,13 @@ mod tests {
             tokens,
             vec![
                 Token::Word("cmd".to_string()),
+                Token::Whitespace,
                 Token::RedirectOut(None),
+                Token::Whitespace,
                 Token::Word("out.txt".to_string()),
+                Token::Whitespace,
                 Token::RedirectOut(Some(2)),
+                Token::Whitespace,
                 Token::Word("err.txt".to_string())
             ]
         );
@@ -462,8 +507,11 @@ mod tests {
             tokens,
             vec![
                 Token::Word("echo".to_string()),
+                Token::Whitespace,
                 Token::Word("hello".to_string()),
+                Token::Whitespace,
                 Token::RedirectOut(None),
+                Token::Whitespace,
                 Token::DoubleQuote("my file.txt".to_string())
             ]
         );
@@ -477,9 +525,13 @@ mod tests {
             tokens,
             vec![
                 Token::Word("sort".to_string()),
+                Token::Whitespace,
                 Token::RedirectIn(None),
+                Token::Whitespace,
                 Token::Word("input.txt".to_string()),
+                Token::Whitespace,
                 Token::RedirectOut(None),
+                Token::Whitespace,
                 Token::Word("output.txt".to_string())
             ]
         );
@@ -493,8 +545,11 @@ mod tests {
             tokens,
             vec![
                 Token::RedirectOut(None),
+                Token::Whitespace,
                 Token::Word("output.txt".to_string()),
+                Token::Whitespace,
                 Token::Word("echo".to_string()),
+                Token::Whitespace,
                 Token::Word("hello".to_string())
             ]
         );
@@ -508,7 +563,9 @@ mod tests {
             tokens,
             vec![
                 Token::Word("echo".to_string()),
+                Token::Whitespace,
                 Token::Word("123".to_string()),
+                Token::Whitespace,
                 Token::Word("hello".to_string())
             ]
         );
