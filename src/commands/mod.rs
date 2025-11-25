@@ -18,11 +18,18 @@ pub mod pwd_cmd;
 pub mod type_cmd;
 pub mod utils;
 
+pub struct StdIO {
+    pub stdout: Box<dyn std::io::Write>,
+    #[allow(unused)]
+    pub stderr: Box<dyn std::io::Write>,
+}
+
 pub trait Command {
     fn execute(
         &self,
         args: Vec<String>,
         state: &mut State,
+        stdio: &mut StdIO,
     ) -> Result<i32, Box<dyn std::error::Error>>;
     fn validate(&self, args: Vec<String>) -> Result<(), Box<dyn std::error::Error>>;
 }
@@ -41,11 +48,13 @@ impl Command for ExecutableCommand {
         &self,
         args: Vec<String>,
         _state: &mut State,
+        _stdio: &mut StdIO,
     ) -> Result<i32, Box<dyn std::error::Error>> {
         let Some(file_name) = &self.path.file_name() else {
             return Err(Box::new(std::io::Error::other("failed to get basename")));
         };
         // TODO: propagate status code to last exit code of state.
+        // Note: ExecutableCommand uses execute_external in the executor for redirect support
         let mut child = std::process::Command::new(file_name).args(&args).spawn()?;
         let status = child.wait()?;
         Ok(status.code().unwrap_or(0))

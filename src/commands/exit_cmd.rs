@@ -1,4 +1,7 @@
-use crate::{commands::Command, state::State};
+use crate::{
+    commands::{Command, StdIO},
+    state::State,
+};
 
 pub const NAME: &str = "exit";
 pub struct ExitCommand {}
@@ -8,6 +11,7 @@ impl Command for ExitCommand {
         &self,
         args: Vec<String>,
         _state: &mut State,
+        _stdio: &mut StdIO,
     ) -> Result<i32, Box<dyn std::error::Error>> {
         let code: i32 = args
             .first()

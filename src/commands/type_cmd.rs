@@ -1,5 +1,6 @@
-use crate::commands::{Command, Kind};
+use crate::commands::{Command, Kind, StdIO};
 use crate::state::State;
+use std::io::Write;
 
 pub const NAME: &str = "type";
 
@@ -10,21 +11,22 @@ impl Command for TypeCommand {
         &self,
         args: Vec<String>,
         state: &mut State,
+        stdio: &mut StdIO,
     ) -> Result<i32, Box<dyn std::error::Error>> {
         let mut not_found = false;
         for arg in &args {
             if let Some(kind) = state.command_dispatcher.resolve_command(arg, state) {
                 match kind {
                     Kind::Builtin(_) => {
-                        println!("{} is a shell builtin", arg);
+                        writeln!(stdio.stdout, "{} is a shell builtin", arg)?;
                     }
                     Kind::Executable(cmd) => {
-                        println!("{} is {}", arg, cmd.path.display());
+                        writeln!(stdio.stdout, "{} is {}", arg, cmd.path.display())?;
                     }
                 }
                 continue;
             }
-            println!("{}: not found", arg);
+            writeln!(stdio.stdout, "{}: not found", arg)?;
             not_found = true;
         }
         match not_found {

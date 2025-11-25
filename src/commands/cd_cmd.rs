@@ -1,6 +1,9 @@
 use std::path::PathBuf;
 
-use crate::{commands::Command, state::State};
+use crate::{
+    commands::{Command, StdIO},
+    state::State,
+};
 
 pub const NAME: &str = "cd";
 
@@ -11,6 +14,7 @@ impl Command for CdCommand {
         &self,
         args: Vec<String>,
         state: &mut State,
+        _stdio: &mut StdIO,
     ) -> Result<i32, Box<dyn std::error::Error>> {
         let target_dir = if let Some(arg) = args.first() {
             arg.as_str()

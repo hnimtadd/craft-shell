@@ -2,8 +2,9 @@ use std::fs::{File, OpenOptions};
 use std::path::Path;
 use std::process::Stdio;
 
+use crate::commands::utils::new_file;
 use crate::{
-    commands::{Command, Kind},
+    commands::{Command, Kind, StdIO},
     parser::ast::{Redirect, RedirectKind, AST},
     state::State,
 };
@@ -69,17 +70,73 @@ impl Executor {
         state: &mut State,
         redirects: &[Redirect],
     ) -> Result<i32, Box<dyn std::error::Error>> {
-        // For builtins with redirects, we need to use file descriptor manipulation
-        // For now, if there are redirects, we'll return an error
-        // TODO: Implement proper fd manipulation with dup2
-        if !redirects.is_empty() {
-            return Err(Box::new(std::io::Error::new(
-                std::io::ErrorKind::Unsupported,
-                "Redirects for builtin commands not yet implemented",
-            )));
+        // Prepare StdIO based on redirects
+        let mut stdio = self.prepare_redirects(redirects)?;
+
+        // Execute builtin with the prepared stdio
+        let result = builtin.execute(args, state, &mut stdio);
+        stdio.stdout.flush()?;
+        stdio.stderr.flush()?;
+        result
+    }
+
+    /// Prepare StdIO struct with appropriate writers based on redirects
+    /// Redirects are applied left-to-right, last one wins for each fd
+    fn prepare_redirects(
+        &self,
+        redirects: &[Redirect],
+    ) -> Result<StdIO, Box<dyn std::error::Error>> {
+        // Default: stdout and stderr go to real stdout/stderr
+        let mut stdout: Box<dyn std::io::Write> = Box::new(std::io::stdout());
+        let mut stderr: Box<dyn std::io::Write> = Box::new(std::io::stderr());
+
+        // Apply redirects in order (left-to-right)
+        // Each redirect for the same fd replaces the previous one
+        for redirect in redirects {
+            match redirect.kind {
+                RedirectKind::Input => {
+                    // Input redirects don't affect stdout/stderr
+                    // (Could add stdin support if needed)
+                    continue;
+                }
+                RedirectKind::Output => {
+                    let file = new_file(Path::new(&redirect.target))?;
+
+                    match redirect.fd {
+                        1 => stdout = Box::new(file),
+                        2 => stderr = Box::new(file),
+                        _ => {
+                            return Err(Box::new(std::io::Error::new(
+                                std::io::ErrorKind::Unsupported,
+                                format!("Output redirect for fd {} not supported", redirect.fd),
+                            )));
+                        }
+                    }
+                }
+                RedirectKind::Append => {
+                    let file = OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(&redirect.target)
+                        .map_err(|e| {
+                            std::io::Error::new(e.kind(), format!("{}: {}", redirect.target, e))
+                        })?;
+
+                    match redirect.fd {
+                        1 => stdout = Box::new(file),
+                        2 => stderr = Box::new(file),
+                        _ => {
+                            return Err(Box::new(std::io::Error::new(
+                                std::io::ErrorKind::Unsupported,
+                                format!("Append redirect for fd {} not supported", redirect.fd),
+                            )));
+                        }
+                    }
+                }
+            }
         }
 
-        builtin.execute(args, state)
+        Ok(StdIO { stdout, stderr })
     }
 
     /// Execute external command with redirects
@@ -283,12 +340,8 @@ mod tests {
         ];
 
         // Execute: cat (reads from stdin, writes to stdout)
-        let result = executor.execute_external(
-            Path::new("/bin/cat"),
-            &[],
-            &redirects,
-            &create_test_state(),
-        );
+        let result =
+            executor.execute_external(Path::new("/bin/cat"), &[], &redirects, &create_test_state());
 
         assert!(result.is_ok());
         let content = fs::read_to_string(&output_file).unwrap();
@@ -365,12 +418,8 @@ mod tests {
         }];
 
         // Should fail because input file doesn't exist
-        let result = executor.execute_external(
-            Path::new("/bin/cat"),
-            &[],
-            &redirects,
-            &create_test_state(),
-        );
+        let result =
+            executor.execute_external(Path::new("/bin/cat"), &[], &redirects, &create_test_state());
 
         assert!(result.is_err());
         let err_msg = result.unwrap_err().to_string();
@@ -458,5 +507,166 @@ mod tests {
         // c should have the output
         let c_content = fs::read_to_string(&file_c).unwrap();
         assert_eq!(c_content.trim(), "final");
+    }
+
+    // ===== Builtin Command Redirect Tests =====
+
+    #[test]
+    fn test_builtin_echo_output_redirect() {
+        let temp_dir = TempDir::new().unwrap();
+        let output_file = temp_dir.path().join("echo_output.txt");
+
+        let executor = Executor;
+        let mut state = create_test_state();
+
+        let redirects = vec![Redirect {
+            fd: 1,
+            kind: RedirectKind::Output,
+            target: output_file.to_str().unwrap().to_string(),
+        }];
+
+        // Get the echo builtin
+        if let Some(Kind::Builtin(echo_cmd)) =
+            state.command_dispatcher.resolve_command("echo", &state)
+        {
+            let result = executor.execute_builtin(
+                echo_cmd,
+                vec![
+                    "hello".to_string(),
+                    "from".to_string(),
+                    "builtin".to_string(),
+                ],
+                &mut state,
+                &redirects,
+            );
+
+            assert!(result.is_ok(), "Execute should succeed: {:?}", result);
+            let content = fs::read_to_string(&output_file).unwrap();
+            assert_eq!(content.trim(), "hello from builtin");
+        } else {
+            panic!("echo builtin not found");
+        }
+    }
+
+    #[test]
+    fn test_builtin_pwd_output_redirect() {
+        let temp_dir = TempDir::new().unwrap();
+        let output_file = temp_dir.path().join("pwd_output.txt");
+
+        let executor = Executor;
+        let mut state = create_test_state();
+
+        let redirects = vec![Redirect {
+            fd: 1,
+            kind: RedirectKind::Output,
+            target: output_file.to_str().unwrap().to_string(),
+        }];
+
+        // Get the pwd builtin
+        if let Some(Kind::Builtin(pwd_cmd)) =
+            state.command_dispatcher.resolve_command("pwd", &state)
+        {
+            let result = executor.execute_builtin(pwd_cmd, vec![], &mut state, &redirects);
+
+            assert!(result.is_ok(), "Execute should succeed: {:?}", result);
+            assert!(output_file.exists());
+            let content = fs::read_to_string(&output_file).unwrap();
+            assert!(
+                !content.trim().is_empty(),
+                "pwd should output current directory"
+            );
+        } else {
+            panic!("pwd builtin not found");
+        }
+    }
+
+    #[test]
+    fn test_builtin_multiple_redirects_same_fd() {
+        // Test: echo hello 1>abc 1>def (for builtin)
+        // Expected: abc is empty, def has output (BASH/POSIX behavior)
+        let temp_dir = TempDir::new().unwrap();
+        let file_abc = temp_dir.path().join("abc.txt");
+        let file_def = temp_dir.path().join("def.txt");
+
+        let executor = Executor;
+        let mut state = create_test_state();
+
+        let redirects = vec![
+            Redirect {
+                fd: 1,
+                kind: RedirectKind::Output,
+                target: file_abc.to_str().unwrap().to_string(),
+            },
+            Redirect {
+                fd: 1,
+                kind: RedirectKind::Output,
+                target: file_def.to_str().unwrap().to_string(),
+            },
+        ];
+
+        if let Some(Kind::Builtin(echo_cmd)) =
+            state.command_dispatcher.resolve_command("echo", &state)
+        {
+            let result = executor.execute_builtin(
+                echo_cmd,
+                vec!["test".to_string(), "output".to_string()],
+                &mut state,
+                &redirects,
+            );
+
+            assert!(result.is_ok(), "Execute should succeed: {:?}", result);
+
+            // Check that abc is created but empty (truncated)
+            assert!(file_abc.exists());
+            let abc_size = fs::metadata(&file_abc).unwrap().len();
+            assert_eq!(
+                abc_size, 0,
+                "First file should be truncated to 0 bytes (BASH/POSIX behavior)"
+            );
+
+            // Check that def contains the output
+            let def_content = fs::read_to_string(&file_def).unwrap();
+            assert_eq!(def_content.trim(), "test output");
+        } else {
+            panic!("echo builtin not found");
+        }
+    }
+
+    #[test]
+    fn test_builtin_append_redirect() {
+        let temp_dir = TempDir::new().unwrap();
+        let output_file = temp_dir.path().join("append_test.txt");
+
+        // Pre-populate file
+        let mut file = fs::File::create(&output_file).unwrap();
+        writeln!(file, "existing line").unwrap();
+        drop(file);
+
+        let executor = Executor;
+        let mut state = create_test_state();
+
+        let redirects = vec![Redirect {
+            fd: 1,
+            kind: RedirectKind::Append,
+            target: output_file.to_str().unwrap().to_string(),
+        }];
+
+        if let Some(Kind::Builtin(echo_cmd)) =
+            state.command_dispatcher.resolve_command("echo", &state)
+        {
+            let result = executor.execute_builtin(
+                echo_cmd,
+                vec!["appended".to_string()],
+                &mut state,
+                &redirects,
+            );
+
+            assert!(result.is_ok(), "Execute should succeed: {:?}", result);
+            let content = fs::read_to_string(&output_file).unwrap();
+            assert!(content.contains("existing line"));
+            assert!(content.contains("appended"));
+        } else {
+            panic!("echo builtin not found");
+        }
     }
 }

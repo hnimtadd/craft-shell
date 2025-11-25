@@ -1,4 +1,8 @@
-use std::{fs, os::unix::fs::PermissionsExt, path::Path};
+use std::{
+    fs::{self, File},
+    os::unix::fs::PermissionsExt,
+    path::Path,
+};
 
 use crate::state::State;
 
@@ -36,4 +40,17 @@ fn is_executable(path: &Path) -> bool {
     fs::metadata(path)
         .map(|m| m.permissions().mode() & 0o111 != 0)
         .unwrap_or(false)
+}
+
+pub fn new_file(path: &Path) -> Result<std::fs::File, std::io::Error> {
+    // Depending on the platform, File::create function may fail if the full directory path does not exist.
+    // Create all parent folder first.
+    // Get the parent directory path
+    let parent_dir = Path::new(path).parent().unwrap();
+
+    // Create the parent directories if they don't exist
+    fs::create_dir_all(parent_dir)?;
+
+    File::create(path)
+        .map_err(|e| std::io::Error::new(e.kind(), format!("{}: {}", path.display(), e)))
 }
