@@ -126,7 +126,6 @@ pub enum AST {
     SimpleCommand {
         name: String,
         args: Vec<String>,
-        #[allow(unused)]
         redirects: Vec<Redirect>,
     },
     #[allow(unused)]
@@ -244,7 +243,7 @@ mod tests {
         let tokens = vec![
             Token::Word("echo".to_string()),
             Token::Word("hello".to_string()),
-            Token::RedirectOut(None),  // Should default to fd 1
+            Token::RedirectOut(None), // Should default to fd 1
             Token::Word("output.txt".to_string()),
         ];
 
@@ -257,7 +256,7 @@ mod tests {
                 match &commands[0] {
                     AST::SimpleCommand { redirects, .. } => {
                         assert_eq!(redirects.len(), 1);
-                        assert_eq!(redirects[0].fd, 1);  // Default stdout
+                        assert_eq!(redirects[0].fd, 1); // Default stdout
                         assert_eq!(redirects[0].kind, RedirectKind::Output);
                         assert_eq!(redirects[0].target, "output.txt");
                     }
@@ -282,17 +281,15 @@ mod tests {
         let ast = parser.parse().unwrap();
 
         match ast {
-            AST::Pipeline { commands } => {
-                match &commands[0] {
-                    AST::SimpleCommand { redirects, .. } => {
-                        assert_eq!(redirects.len(), 1);
-                        assert_eq!(redirects[0].fd, 1);
-                        assert_eq!(redirects[0].kind, RedirectKind::Output);
-                        assert_eq!(redirects[0].target, "output.txt");
-                    }
-                    _ => panic!("Expected SimpleCommand"),
+            AST::Pipeline { commands } => match &commands[0] {
+                AST::SimpleCommand { redirects, .. } => {
+                    assert_eq!(redirects.len(), 1);
+                    assert_eq!(redirects[0].fd, 1);
+                    assert_eq!(redirects[0].kind, RedirectKind::Output);
+                    assert_eq!(redirects[0].target, "output.txt");
                 }
-            }
+                _ => panic!("Expected SimpleCommand"),
+            },
             _ => panic!("Expected Pipeline"),
         }
     }
@@ -315,7 +312,7 @@ mod tests {
                 match &commands[0] {
                     AST::SimpleCommand { redirects, .. } => {
                         assert_eq!(redirects.len(), 1);
-                        assert_eq!(redirects[0].fd, 2);  // Stderr
+                        assert_eq!(redirects[0].fd, 2); // Stderr
                         assert_eq!(redirects[0].kind, RedirectKind::Output);
                         assert_eq!(redirects[0].target, "errors.txt");
                     }
@@ -331,7 +328,7 @@ mod tests {
         // cat < input.txt
         let tokens = vec![
             Token::Word("cat".to_string()),
-            Token::RedirectIn(None),  // Should default to fd 0
+            Token::RedirectIn(None), // Should default to fd 0
             Token::Word("input.txt".to_string()),
         ];
 
@@ -343,7 +340,7 @@ mod tests {
                 match &commands[0] {
                     AST::SimpleCommand { redirects, .. } => {
                         assert_eq!(redirects.len(), 1);
-                        assert_eq!(redirects[0].fd, 0);  // Default stdin
+                        assert_eq!(redirects[0].fd, 0); // Default stdin
                         assert_eq!(redirects[0].kind, RedirectKind::Input);
                         assert_eq!(redirects[0].target, "input.txt");
                     }
@@ -367,17 +364,15 @@ mod tests {
         let ast = parser.parse().unwrap();
 
         match ast {
-            AST::Pipeline { commands } => {
-                match &commands[0] {
-                    AST::SimpleCommand { redirects, .. } => {
-                        assert_eq!(redirects.len(), 1);
-                        assert_eq!(redirects[0].fd, 0);
-                        assert_eq!(redirects[0].kind, RedirectKind::Input);
-                        assert_eq!(redirects[0].target, "input.txt");
-                    }
-                    _ => panic!("Expected SimpleCommand"),
+            AST::Pipeline { commands } => match &commands[0] {
+                AST::SimpleCommand { redirects, .. } => {
+                    assert_eq!(redirects.len(), 1);
+                    assert_eq!(redirects[0].fd, 0);
+                    assert_eq!(redirects[0].kind, RedirectKind::Input);
+                    assert_eq!(redirects[0].target, "input.txt");
                 }
-            }
+                _ => panic!("Expected SimpleCommand"),
+            },
             _ => panic!("Expected Pipeline"),
         }
     }
@@ -388,7 +383,7 @@ mod tests {
         let tokens = vec![
             Token::Word("echo".to_string()),
             Token::Word("hello".to_string()),
-            Token::RedirectAppend(None),  // Should default to fd 1
+            Token::RedirectAppend(None), // Should default to fd 1
             Token::Word("log.txt".to_string()),
         ];
 
@@ -396,17 +391,15 @@ mod tests {
         let ast = parser.parse().unwrap();
 
         match ast {
-            AST::Pipeline { commands } => {
-                match &commands[0] {
-                    AST::SimpleCommand { redirects, .. } => {
-                        assert_eq!(redirects.len(), 1);
-                        assert_eq!(redirects[0].fd, 1);
-                        assert_eq!(redirects[0].kind, RedirectKind::Append);
-                        assert_eq!(redirects[0].target, "log.txt");
-                    }
-                    _ => panic!("Expected SimpleCommand"),
+            AST::Pipeline { commands } => match &commands[0] {
+                AST::SimpleCommand { redirects, .. } => {
+                    assert_eq!(redirects.len(), 1);
+                    assert_eq!(redirects[0].fd, 1);
+                    assert_eq!(redirects[0].kind, RedirectKind::Append);
+                    assert_eq!(redirects[0].target, "log.txt");
                 }
-            }
+                _ => panic!("Expected SimpleCommand"),
+            },
             _ => panic!("Expected Pipeline"),
         }
     }
@@ -424,17 +417,15 @@ mod tests {
         let ast = parser.parse().unwrap();
 
         match ast {
-            AST::Pipeline { commands } => {
-                match &commands[0] {
-                    AST::SimpleCommand { redirects, .. } => {
-                        assert_eq!(redirects.len(), 1);
-                        assert_eq!(redirects[0].fd, 2);
-                        assert_eq!(redirects[0].kind, RedirectKind::Append);
-                        assert_eq!(redirects[0].target, "errors.txt");
-                    }
-                    _ => panic!("Expected SimpleCommand"),
+            AST::Pipeline { commands } => match &commands[0] {
+                AST::SimpleCommand { redirects, .. } => {
+                    assert_eq!(redirects.len(), 1);
+                    assert_eq!(redirects[0].fd, 2);
+                    assert_eq!(redirects[0].kind, RedirectKind::Append);
+                    assert_eq!(redirects[0].target, "errors.txt");
                 }
-            }
+                _ => panic!("Expected SimpleCommand"),
+            },
             _ => panic!("Expected Pipeline"),
         }
     }
@@ -445,7 +436,7 @@ mod tests {
         let tokens = vec![
             Token::Word("cmd".to_string()),
             Token::RedirectOut(Some(2)),
-            Token::Word("&1".to_string()),  // Target is &1
+            Token::Word("&1".to_string()), // Target is &1
         ];
 
         let mut parser = Parser::new(tokens);
@@ -458,7 +449,7 @@ mod tests {
                         assert_eq!(redirects.len(), 1);
                         assert_eq!(redirects[0].fd, 2);
                         assert_eq!(redirects[0].kind, RedirectKind::Output);
-                        assert_eq!(redirects[0].target, "&1");  // Parser stores as-is
+                        assert_eq!(redirects[0].target, "&1"); // Parser stores as-is
                     }
                     _ => panic!("Expected SimpleCommand"),
                 }
@@ -520,7 +511,7 @@ mod tests {
                 match &commands[0] {
                     AST::SimpleCommand { redirects, .. } => {
                         assert_eq!(redirects.len(), 1);
-                        assert_eq!(redirects[0].target, "my file.txt");  // Quotes removed
+                        assert_eq!(redirects[0].target, "my file.txt"); // Quotes removed
                     }
                     _ => panic!("Expected SimpleCommand"),
                 }
@@ -546,7 +537,9 @@ mod tests {
         match ast {
             AST::Pipeline { commands } => {
                 match &commands[0] {
-                    AST::SimpleCommand { name, redirects, .. } => {
+                    AST::SimpleCommand {
+                        name, redirects, ..
+                    } => {
                         assert_eq!(name, "sort");
                         assert_eq!(redirects.len(), 2);
                         // First: input redirect
@@ -579,17 +572,19 @@ mod tests {
         let ast = parser.parse().unwrap();
 
         match ast {
-            AST::Pipeline { commands } => {
-                match &commands[0] {
-                    AST::SimpleCommand { name, args, redirects } => {
-                        assert_eq!(name, "echo");
-                        assert_eq!(args, &vec!["hello".to_string()]);
-                        assert_eq!(redirects.len(), 1);
-                        assert_eq!(redirects[0].target, "output.txt");
-                    }
-                    _ => panic!("Expected SimpleCommand"),
+            AST::Pipeline { commands } => match &commands[0] {
+                AST::SimpleCommand {
+                    name,
+                    args,
+                    redirects,
+                } => {
+                    assert_eq!(name, "echo");
+                    assert_eq!(args, &vec!["hello".to_string()]);
+                    assert_eq!(redirects.len(), 1);
+                    assert_eq!(redirects[0].target, "output.txt");
                 }
-            }
+                _ => panic!("Expected SimpleCommand"),
+            },
             _ => panic!("Expected Pipeline"),
         }
     }
@@ -610,18 +605,16 @@ mod tests {
         let ast = parser.parse().unwrap();
 
         match ast {
-            AST::Pipeline { commands } => {
-                match &commands[0] {
-                    AST::SimpleCommand { redirects, .. } => {
-                        assert_eq!(redirects.len(), 2);
-                        assert_eq!(redirects[0].fd, 1);
-                        assert_eq!(redirects[0].target, "output.txt");
-                        assert_eq!(redirects[1].fd, 2);
-                        assert_eq!(redirects[1].target, "&1");
-                    }
-                    _ => panic!("Expected SimpleCommand"),
+            AST::Pipeline { commands } => match &commands[0] {
+                AST::SimpleCommand { redirects, .. } => {
+                    assert_eq!(redirects.len(), 2);
+                    assert_eq!(redirects[0].fd, 1);
+                    assert_eq!(redirects[0].target, "output.txt");
+                    assert_eq!(redirects[1].fd, 2);
+                    assert_eq!(redirects[1].target, "&1");
                 }
-            }
+                _ => panic!("Expected SimpleCommand"),
+            },
             _ => panic!("Expected Pipeline"),
         }
     }
@@ -639,9 +632,6 @@ mod tests {
         let result = parser.parse();
 
         assert!(result.is_err());
-        assert_eq!(
-            result.unwrap_err().to_string(),
-            "UnexpectedEof"
-        );
+        assert_eq!(result.unwrap_err().to_string(), "UnexpectedEof");
     }
 }
