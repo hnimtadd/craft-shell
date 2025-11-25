@@ -30,7 +30,7 @@ pub(crate) fn run_repl(state: &mut State) -> Result<(), std::io::Error> {
                 continue;
             }
         };
-        // println!("{:?}",
+        // println!("{:?}", ast);
         let _ = exec.execute(&ast, state);
     }
 }

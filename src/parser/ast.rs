@@ -28,14 +28,36 @@ impl Parser {
     pub fn parse_simple_command(&mut self) -> Result<AST, std::io::Error> {
         let mut words = vec![];
         let mut redirects = vec![];
+        let mut current_word = String::new();
+        let mut had_whitespace = false;
+
         loop {
             let Some(token) = self.peek() else { break };
             match token {
                 Token::Word(s) | Token::SingleQuote(s) | Token::DoubleQuote(s) => {
-                    words.push(s.clone());
+                    // If we had whitespace before this token, start a new word
+                    if had_whitespace && !current_word.is_empty() {
+                        words.push(current_word.clone());
+                        current_word.clear();
+                    }
+                    // Append to current word (merging adjacent tokens without whitespace)
+                    current_word.push_str(s);
+                    had_whitespace = false;
+                    self.advance();
+                }
+                Token::Whitespace => {
+                    // Mark that we saw whitespace (separator between arguments)
+                    had_whitespace = true;
                     self.advance();
                 }
                 Token::RedirectIn(fd) => {
+                    // Flush current word before processing redirect
+                    if !current_word.is_empty() {
+                        words.push(current_word.clone());
+                        current_word.clear();
+                    }
+                    had_whitespace = false;
+
                     let fd = if let Some(fd) = fd { *fd } else { 0 };
                     self.advance();
                     let target = self.expected_word("redirect target")?;
@@ -46,6 +68,13 @@ impl Parser {
                     });
                 }
                 Token::RedirectOut(fd) => {
+                    // Flush current word before processing redirect
+                    if !current_word.is_empty() {
+                        words.push(current_word.clone());
+                        current_word.clear();
+                    }
+                    had_whitespace = false;
+
                     let fd = if let Some(fd) = fd { *fd } else { 1 };
                     self.advance();
                     let target = self.expected_word("redirect target")?;
@@ -56,6 +85,13 @@ impl Parser {
                     });
                 }
                 Token::RedirectAppend(fd) => {
+                    // Flush current word before processing redirect
+                    if !current_word.is_empty() {
+                        words.push(current_word.clone());
+                        current_word.clear();
+                    }
+                    had_whitespace = false;
+
                     let fd = if let Some(fd) = fd { *fd } else { 1 };
                     self.advance();
                     let target = self.expected_word("redirect target")?;
@@ -68,6 +104,12 @@ impl Parser {
                 _ => break,
             }
         }
+
+        // Don't forget to flush the last word
+        if !current_word.is_empty() {
+            words.push(current_word);
+        }
+
         if words.is_empty() {
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidInput,
@@ -98,25 +140,35 @@ impl Parser {
     }
 
     fn expected_word(&mut self, context: &str) -> Result<String, std::io::Error> {
-        match self.peek() {
-            Some(Token::Word(s)) => {
-                let word = s.clone();
-                self.advance();
-                Ok(word)
+        loop {
+            match self.peek() {
+                Some(Token::Whitespace) => {
+                    self.advance();
+                    continue;
+                }
+                Some(Token::Word(s)) => {
+                    let word = s.clone();
+                    self.advance();
+                    return Ok(word);
+                }
+                Some(Token::SingleQuote(s)) | Some(Token::DoubleQuote(s)) => {
+                    let word = s.clone();
+                    self.advance();
+                    return Ok(word);
+                }
+                Some(_) => {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::InvalidInput,
+                        format!("Expected word for {}", context),
+                    ))
+                }
+                None => {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::InvalidInput,
+                        "UnexpectedEof",
+                    ))
+                }
             }
-            Some(Token::SingleQuote(s)) | Some(Token::DoubleQuote(s)) => {
-                let word = s.clone();
-                self.advance();
-                Ok(word)
-            }
-            Some(_) => Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                format!("Expected word for {}", context),
-            )),
-            None => Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "UnexpectedEof",
-            )),
         }
     }
 }
@@ -155,7 +207,9 @@ mod tests {
         // echo hello world
         let tokens = vec![
             Token::Word("echo".to_string()),
+            Token::Whitespace,
             Token::Word("hello".to_string()),
+            Token::Whitespace,
             Token::Word("world".to_string()),
         ];
 
@@ -183,9 +237,13 @@ mod tests {
         // echo hello | grep h
         let tokens = vec![
             Token::Word("echo".to_string()),
+            Token::Whitespace,
             Token::Word("hello".to_string()),
+            Token::Whitespace,
             Token::Pipe,
+            Token::Whitespace,
             Token::Word("grep".to_string()),
+            Token::Whitespace,
             Token::Word("h".to_string()),
         ];
 
@@ -205,8 +263,11 @@ mod tests {
         // echo hello > output.txt
         let tokens = vec![
             Token::Word("echo".to_string()),
+            Token::Whitespace,
             Token::Word("hello".to_string()),
+            Token::Whitespace,
             Token::RedirectOut(None),
+            Token::Whitespace,
             Token::Word("output.txt".to_string()),
         ];
 
@@ -563,8 +624,11 @@ mod tests {
         // > output.txt echo hello
         let tokens = vec![
             Token::RedirectOut(None),
+            Token::Whitespace,
             Token::Word("output.txt".to_string()),
+            Token::Whitespace,
             Token::Word("echo".to_string()),
+            Token::Whitespace,
             Token::Word("hello".to_string()),
         ];
 
