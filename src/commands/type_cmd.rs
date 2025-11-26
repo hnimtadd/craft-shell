@@ -1,4 +1,4 @@
-use crate::commands::{Command, Kind, StdIO};
+use crate::commands::{Command, Kind, IO};
 use crate::state::State;
 use std::io::Write;
 
@@ -11,7 +11,7 @@ impl Command for TypeCommand {
         &self,
         args: Vec<String>,
         state: &mut State,
-        stdio: &mut StdIO,
+        stdio: &mut IO,
     ) -> Result<i32, Box<dyn std::error::Error>> {
         let mut not_found = false;
         for arg in &args {

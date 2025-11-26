@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use crate::{
-    commands::{Command, StdIO},
+    commands::{Command, IO},
     state::State,
 };
 
@@ -14,7 +14,7 @@ impl Command for CdCommand {
         &self,
         args: Vec<String>,
         state: &mut State,
-        _stdio: &mut StdIO,
+        _stdio: &mut IO,
     ) -> Result<i32, Box<dyn std::error::Error>> {
         let target_dir = if let Some(arg) = args.first() {
             arg.as_str()

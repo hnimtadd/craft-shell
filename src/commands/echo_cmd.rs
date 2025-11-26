@@ -1,5 +1,5 @@
 use crate::{
-    commands::{Command, StdIO},
+    commands::{Command, IO},
     state::State,
 };
 use std::io::Write;
@@ -13,7 +13,7 @@ impl Command for EchoCommand {
         &self,
         args: Vec<String>,
         _state: &mut State,
-        stdio: &mut StdIO,
+        stdio: &mut IO,
     ) -> Result<i32, Box<dyn std::error::Error>> {
         writeln!(stdio.stdout, "{}", args.join(" "))?;
         Ok(0)

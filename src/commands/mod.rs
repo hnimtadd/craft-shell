@@ -14,22 +14,20 @@ pub mod cd_cmd;
 pub mod echo_cmd;
 pub mod executor;
 pub mod exit_cmd;
+pub mod io;
 pub mod pwd_cmd;
 pub mod type_cmd;
 pub mod utils;
 
-pub struct StdIO {
-    pub stdout: Box<dyn std::io::Write>,
-    #[allow(unused)]
-    pub stderr: Box<dyn std::io::Write>,
-}
+// Re-export IO for convenience
+pub use io::IO;
 
 pub trait Command {
     fn execute(
         &self,
         args: Vec<String>,
         state: &mut State,
-        stdio: &mut StdIO,
+        stdio: &mut IO,
     ) -> Result<i32, Box<dyn std::error::Error>>;
     fn validate(&self, args: Vec<String>) -> Result<(), Box<dyn std::error::Error>>;
 }
@@ -48,7 +46,7 @@ impl Command for ExecutableCommand {
         &self,
         args: Vec<String>,
         _state: &mut State,
-        _stdio: &mut StdIO,
+        _stdio: &mut IO,
     ) -> Result<i32, Box<dyn std::error::Error>> {
         let Some(file_name) = &self.path.file_name() else {
             return Err(Box::new(std::io::Error::other("failed to get basename")));

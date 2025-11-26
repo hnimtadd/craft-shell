@@ -1,5 +1,5 @@
 use crate::{
-    commands::{Command, StdIO},
+    commands::{Command, IO},
     state::State,
 };
 use std::io::Write;
@@ -12,7 +12,7 @@ impl Command for PWDCommand {
         &self,
         _: Vec<String>,
         state: &mut State,
-        stdio: &mut StdIO,
+        stdio: &mut IO,
     ) -> Result<i32, Box<dyn std::error::Error>> {
         writeln!(stdio.stdout, "{}", state.curr_dir.display())?;
         Ok(0)

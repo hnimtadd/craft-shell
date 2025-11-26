@@ -1,10 +1,12 @@
-use std::fs::{File, OpenOptions};
+use std::fs::OpenOptions;
+use std::io::Write;
 use std::path::Path;
 use std::process::Stdio;
 
 use crate::commands::utils::new_file;
 use crate::{
-    commands::{Command, Kind, StdIO},
+    commands::io::IO,
+    commands::{Command, Kind},
     parser::ast::{Redirect, RedirectKind, AST},
     state::State,
 };
@@ -63,82 +65,6 @@ impl Executor {
         }
     }
 
-    pub fn execute_builtin(
-        &self,
-        builtin: std::rc::Rc<dyn Command>,
-        args: Vec<String>,
-        state: &mut State,
-        redirects: &[Redirect],
-    ) -> Result<i32, Box<dyn std::error::Error>> {
-        // Prepare StdIO based on redirects
-        let mut stdio = self.prepare_redirects(redirects)?;
-
-        // Execute builtin with the prepared stdio
-        let result = builtin.execute(args, state, &mut stdio);
-        stdio.stdout.flush()?;
-        stdio.stderr.flush()?;
-        result
-    }
-
-    /// Prepare StdIO struct with appropriate writers based on redirects
-    /// Redirects are applied left-to-right, last one wins for each fd
-    fn prepare_redirects(
-        &self,
-        redirects: &[Redirect],
-    ) -> Result<StdIO, Box<dyn std::error::Error>> {
-        // Default: stdout and stderr go to real stdout/stderr
-        let mut stdout: Box<dyn std::io::Write> = Box::new(std::io::stdout());
-        let mut stderr: Box<dyn std::io::Write> = Box::new(std::io::stderr());
-
-        // Apply redirects in order (left-to-right)
-        // Each redirect for the same fd replaces the previous one
-        for redirect in redirects {
-            match redirect.kind {
-                RedirectKind::Input => {
-                    // Input redirects don't affect stdout/stderr
-                    // (Could add stdin support if needed)
-                    continue;
-                }
-                RedirectKind::Output => {
-                    let file = new_file(Path::new(&redirect.target))?;
-
-                    match redirect.fd {
-                        1 => stdout = Box::new(file),
-                        2 => stderr = Box::new(file),
-                        _ => {
-                            return Err(Box::new(std::io::Error::new(
-                                std::io::ErrorKind::Unsupported,
-                                format!("Output redirect for fd {} not supported", redirect.fd),
-                            )));
-                        }
-                    }
-                }
-                RedirectKind::Append => {
-                    let file = OpenOptions::new()
-                        .create(true)
-                        .append(true)
-                        .open(&redirect.target)
-                        .map_err(|e| {
-                            std::io::Error::new(e.kind(), format!("{}: {}", redirect.target, e))
-                        })?;
-
-                    match redirect.fd {
-                        1 => stdout = Box::new(file),
-                        2 => stderr = Box::new(file),
-                        _ => {
-                            return Err(Box::new(std::io::Error::new(
-                                std::io::ErrorKind::Unsupported,
-                                format!("Append redirect for fd {} not supported", redirect.fd),
-                            )));
-                        }
-                    }
-                }
-            }
-        }
-
-        Ok(StdIO { stdout, stderr })
-    }
-
     /// Execute external command with redirects
     /// Follows BASH/POSIX behavior: processes redirects left-to-right,
     /// last redirect for each fd wins, but all files are opened/truncated
@@ -151,42 +77,76 @@ impl Executor {
     ) -> Result<i32, Box<dyn std::error::Error>> {
         let mut cmd = std::process::Command::new(executable_path);
         cmd.args(args);
+        let stdio = self.prepare_redirects(redirects)?;
+        cmd.stdin(Stdio::from(stdio.stdin));
+        cmd.stdout(Stdio::from(stdio.stdout));
+        cmd.stderr(Stdio::from(stdio.stderr));
 
-        // Process redirects in order (left-to-right)
+        // Execute and wait
+        let mut child = cmd.spawn()?;
+        let status = child.wait()?;
+        Ok(status.code().unwrap_or(1))
+    }
+
+    pub fn execute_builtin(
+        &self,
+        builtin: std::rc::Rc<dyn Command>,
+        args: Vec<String>,
+        state: &mut State,
+        redirects: &[Redirect],
+    ) -> Result<i32, Box<dyn std::error::Error>> {
+        // Prepare IO based on redirects
+        let mut stdio = self.prepare_redirects(redirects)?;
+
+        // Execute builtin with the prepared stdio
+        let result = builtin.execute(args, state, &mut stdio);
+        stdio.stdout.flush()?;
+        stdio.stderr.flush()?;
+        result
+    }
+
+    /// Prepare IO struct with appropriate writers based on redirects
+    /// Redirects are applied left-to-right, last one wins for each fd
+    fn prepare_redirects(&self, redirects: &[Redirect]) -> Result<IO, Box<dyn std::error::Error>> {
+        use crate::commands::io::{Reader, Writer};
+
+        // Default: use /dev/stdout, /dev/stderr, /dev/stdin (Unix)
+        // These can be opened as regular files
+        let mut stdout = Writer::new(OpenOptions::new().write(true).open("/dev/stdout").map_err(
+            |e| std::io::Error::new(e.kind(), format!("Failed to open /dev/stdout: {}", e)),
+        )?);
+        let mut stderr = Writer::new(OpenOptions::new().write(true).open("/dev/stderr").map_err(
+            |e| std::io::Error::new(e.kind(), format!("Failed to open /dev/stderr: {}", e)),
+        )?);
+        let mut stdin = Reader::new(OpenOptions::new().read(true).open("/dev/stdin").map_err(
+            |e| std::io::Error::new(e.kind(), format!("Failed to open /dev/stdin: {}", e)),
+        )?);
+
+        // Apply redirects in order (left-to-right)
         // Each redirect for the same fd replaces the previous one
         for redirect in redirects {
             match redirect.kind {
                 RedirectKind::Input => {
-                    // Open file for reading
-                    let file = File::open(&redirect.target).map_err(|e| {
+                    // Open existing file for reading (not create)
+                    let file = std::fs::File::open(&redirect.target).map_err(|e| {
                         std::io::Error::new(e.kind(), format!("{}: {}", redirect.target, e))
                     })?;
-
                     match redirect.fd {
-                        0 => {
-                            cmd.stdin(Stdio::from(file));
-                        }
+                        0 => stdin = Reader::new(file),
                         _ => {
                             return Err(Box::new(std::io::Error::new(
                                 std::io::ErrorKind::Unsupported,
-                                format!("Input redirect for fd {} not supported", redirect.fd),
+                                format!("In redirect for fd {} not supported", redirect.fd),
                             )));
                         }
                     }
                 }
                 RedirectKind::Output => {
-                    // Open file for writing (truncate)
-                    let file = File::create(&redirect.target).map_err(|e| {
-                        std::io::Error::new(e.kind(), format!("{}: {}", redirect.target, e))
-                    })?;
+                    let file = new_file(Path::new(&redirect.target))?;
 
                     match redirect.fd {
-                        1 => {
-                            cmd.stdout(Stdio::from(file));
-                        }
-                        2 => {
-                            cmd.stderr(Stdio::from(file));
-                        }
+                        1 => stdout = Writer::new(file),
+                        2 => stderr = Writer::new(file),
                         _ => {
                             return Err(Box::new(std::io::Error::new(
                                 std::io::ErrorKind::Unsupported,
@@ -196,7 +156,6 @@ impl Executor {
                     }
                 }
                 RedirectKind::Append => {
-                    // Open file for appending
                     let file = OpenOptions::new()
                         .create(true)
                         .append(true)
@@ -206,12 +165,8 @@ impl Executor {
                         })?;
 
                     match redirect.fd {
-                        1 => {
-                            cmd.stdout(Stdio::from(file));
-                        }
-                        2 => {
-                            cmd.stderr(Stdio::from(file));
-                        }
+                        1 => stdout = Writer::new(file),
+                        2 => stderr = Writer::new(file),
                         _ => {
                             return Err(Box::new(std::io::Error::new(
                                 std::io::ErrorKind::Unsupported,
@@ -223,10 +178,11 @@ impl Executor {
             }
         }
 
-        // Execute and wait
-        let mut child = cmd.spawn()?;
-        let status = child.wait()?;
-        Ok(status.code().unwrap_or(1))
+        Ok(IO {
+            stdout,
+            stderr,
+            stdin,
+        })
     }
 }
 

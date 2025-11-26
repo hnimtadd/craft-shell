@@ -1,5 +1,5 @@
 use crate::{
-    commands::{Command, StdIO},
+    commands::{Command, IO},
     state::State,
 };
 
@@ -11,7 +11,7 @@ impl Command for ExitCommand {
         &self,
         args: Vec<String>,
         _state: &mut State,
-        _stdio: &mut StdIO,
+        _stdio: &mut IO,
     ) -> Result<i32, Box<dyn std::error::Error>> {
         let code: i32 = args
             .first()
