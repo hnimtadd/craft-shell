@@ -1,4 +1,5 @@
 mod commands;
+mod frontend;
 mod parser;
 mod repl;
 mod state;
