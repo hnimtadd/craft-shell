@@ -39,6 +39,7 @@ pub enum Kind {
 
 pub struct ExecutableCommand {
     pub path: PathBuf,
+    pub file_name: String,
 }
 
 impl Command for ExecutableCommand {
@@ -84,13 +85,21 @@ impl CommandDispatcher {
         self.command_map.insert(name.to_string(), command);
     }
 
-    pub fn resolve_command(&self, name: &str, state: &State) -> Option<Kind> {
+    pub fn resolve_command(&self, name: &str, state: &State) -> Result<Kind, std::io::Error> {
         if let Some(command) = self.command_map.get(name) {
-            return Some(Kind::Builtin(command.clone()));
+            return Ok(Kind::Builtin(command.clone()));
         }
         if let Some(path) = find_executable_in_path(name, state) {
-            return Some(Kind::Executable(ExecutableCommand { path }));
+            let file_name = path
+                .file_name()
+                .and_then(|f| f.to_str())
+                .unwrap_or("")
+                .to_string();
+            return Ok(Kind::Executable(ExecutableCommand { path, file_name }));
         }
-        None
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            "not found",
+        ));
     }
 }

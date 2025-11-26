@@ -15,7 +15,7 @@ impl Command for TypeCommand {
     ) -> Result<i32, Box<dyn std::error::Error>> {
         let mut not_found = false;
         for arg in &args {
-            if let Some(kind) = state.command_dispatcher.resolve_command(arg, state) {
+            if let Ok(kind) = state.command_dispatcher.resolve_command(arg, state) {
                 match kind {
                     Kind::Builtin(_) => {
                         writeln!(stdio.stdout, "{} is a shell builtin", arg)?;

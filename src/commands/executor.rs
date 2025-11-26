@@ -24,42 +24,42 @@ impl Executor {
                         redirects,
                     } = cmd_node
                     {
-                        if let Some(kind) = state.command_dispatcher.resolve_command(name, state) {
-                            // Validate
-                            let validation_result = match &kind {
-                                Kind::Builtin(cmd) => cmd.validate(args.to_vec()),
-                                Kind::Executable(command) => command.validate(args.to_vec()),
-                            };
+                        match state.command_dispatcher.resolve_command(name, state) {
+                            Ok(kind) => {
+                                // Validate
+                                let validation_result = match &kind {
+                                    Kind::Builtin(cmd) => cmd.validate(args.to_vec()),
+                                    Kind::Executable(command) => command.validate(args.to_vec()),
+                                };
 
-                            if let Err(err) = validation_result {
-                                eprintln!("{}: {}", name, err);
-                                return Ok(0);
-                            }
-
-                            // Execute
-                            let result = match kind {
-                                Kind::Builtin(builtin) => {
-                                    self.execute_builtin(builtin, args.to_vec(), state, redirects)
+                                if let Err(err) = validation_result {
+                                    eprintln!("{}: {}", name, err);
+                                    return Ok(0);
                                 }
-                                Kind::Executable(exec) => {
-                                    let Some(file_name) = exec.path.file_name() else {
-                                        return Err(Box::new(std::io::Error::new(
-                                            std::io::ErrorKind::InvalidInput,
-                                            format!("{}: filename not know", exec.path.display()),
-                                        )));
-                                    };
-                                    self.execute_external(
-                                        Path::new(file_name),
+
+                                // Execute
+                                let result = match kind {
+                                    Kind::Builtin(builtin) => self.execute_builtin(
+                                        builtin,
+                                        args.to_vec(),
+                                        state,
+                                        redirects,
+                                    ),
+                                    Kind::Executable(exec) => self.execute_external(
+                                        Path::new(&exec.file_name),
                                         args,
                                         redirects,
                                         state,
-                                    )
-                                }
-                            };
+                                    ),
+                                };
 
-                            match result {
-                                Ok(status_code) => state.last_exit_code = status_code,
-                                Err(err) => eprintln!("{}: {}", name, err),
+                                match result {
+                                    Ok(status_code) => state.last_exit_code = status_code,
+                                    Err(err) => eprintln!("{}: {}", name, err),
+                                }
+                            }
+                            Err(err) => {
+                                eprintln!("{}: {}", name, err)
                             }
                         }
                     }
@@ -493,7 +493,7 @@ mod tests {
         }];
 
         // Get the echo builtin
-        if let Some(Kind::Builtin(echo_cmd)) =
+        if let Ok(Kind::Builtin(echo_cmd)) =
             state.command_dispatcher.resolve_command("echo", &state)
         {
             let result = executor.execute_builtin(
@@ -530,8 +530,7 @@ mod tests {
         }];
 
         // Get the pwd builtin
-        if let Some(Kind::Builtin(pwd_cmd)) =
-            state.command_dispatcher.resolve_command("pwd", &state)
+        if let Ok(Kind::Builtin(pwd_cmd)) = state.command_dispatcher.resolve_command("pwd", &state)
         {
             let result = executor.execute_builtin(pwd_cmd, vec![], &mut state, &redirects);
 
@@ -571,7 +570,7 @@ mod tests {
             },
         ];
 
-        if let Some(Kind::Builtin(echo_cmd)) =
+        if let Ok(Kind::Builtin(echo_cmd)) =
             state.command_dispatcher.resolve_command("echo", &state)
         {
             let result = executor.execute_builtin(
@@ -618,7 +617,7 @@ mod tests {
             target: output_file.to_str().unwrap().to_string(),
         }];
 
-        if let Some(Kind::Builtin(echo_cmd)) =
+        if let Ok(Kind::Builtin(echo_cmd)) =
             state.command_dispatcher.resolve_command("echo", &state)
         {
             let result = executor.execute_builtin(
