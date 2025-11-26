@@ -21,7 +21,7 @@ pub(crate) fn run_repl(state: &mut State) -> Result<(), std::io::Error> {
         if tokens.is_empty() {
             continue;
         }
-        // println!("{:?}", tokens);
+        println!("{:?}", tokens);
         let mut parser = Parser::new(tokens);
         let ast = match parser.parse() {
             Ok(ast) => ast,
@@ -30,7 +30,7 @@ pub(crate) fn run_repl(state: &mut State) -> Result<(), std::io::Error> {
                 continue;
             }
         };
-        // println!("{:?}", ast);
+        println!("{:?}", ast);
         let _ = exec.execute(&ast, state);
     }
 }

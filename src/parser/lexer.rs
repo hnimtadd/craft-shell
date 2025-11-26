@@ -83,7 +83,6 @@ impl ShLex {
                             // Push any pending word token
                             if !current_token.is_empty() {
                                 tokens.push(Token::Word(current_token));
-                                tokens.push(Token::Whitespace);
                                 current_token = String::new();
                             }
                             state = State::SingleQuote;
@@ -106,7 +105,6 @@ impl ShLex {
                             // Push any pending word token
                             if !current_token.is_empty() {
                                 tokens.push(Token::Word(current_token));
-                                tokens.push(Token::Whitespace);
                                 current_token = String::new();
                             }
                             state = State::DoubleQuote;
@@ -567,6 +565,41 @@ mod tests {
                 Token::Word("123".to_string()),
                 Token::Whitespace,
                 Token::Word("hello".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn test_double_quotes_without_space() {
+        let lexer = ShLex::new();
+        let tokens = lexer.split("echo \"Hello, world!\"\"another\"");
+        assert_eq!(
+            tokens,
+            vec![
+                Token::Word("echo".to_string()),
+                Token::Whitespace,
+                Token::DoubleQuote("Hello, world!".to_string()),
+                Token::DoubleQuote("another".to_string())
+            ]
+        );
+    }
+
+    #[test]
+    fn test_mixed_quotes_without_space() {
+        let lexer = ShLex::new();
+        let tokens = lexer.split("echo 'single''another' \"double\"\"something\" word");
+        assert_eq!(
+            tokens,
+            vec![
+                Token::Word("echo".to_string()),
+                Token::Whitespace,
+                Token::SingleQuote("single".to_string()),
+                Token::SingleQuote("another".to_string()),
+                Token::Whitespace,
+                Token::DoubleQuote("double".to_string()),
+                Token::DoubleQuote("something".to_string()),
+                Token::Whitespace,
+                Token::Word("word".to_string())
             ]
         );
     }
