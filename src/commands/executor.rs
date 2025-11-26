@@ -42,7 +42,18 @@ impl Executor {
                                     self.execute_builtin(builtin, args.to_vec(), state, redirects)
                                 }
                                 Kind::Executable(exec) => {
-                                    self.execute_external(&exec.path, args, redirects, state)
+                                    let Some(file_name) = exec.path.file_name() else {
+                                        return Err(Box::new(std::io::Error::new(
+                                            std::io::ErrorKind::InvalidInput,
+                                            format!("{}: filename not know", exec.path.display()),
+                                        )));
+                                    };
+                                    self.execute_external(
+                                        Path::new(file_name),
+                                        args,
+                                        redirects,
+                                        state,
+                                    )
                                 }
                             };
 
