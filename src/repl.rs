@@ -1,6 +1,7 @@
 use std::rc::Rc;
 
-use rustyline::Editor;
+use rustyline::config::Configurer;
+use rustyline::{Config, Editor};
 
 use crate::commands::executor::Executor;
 use crate::frontend::helper::CraftHelper;
@@ -10,8 +11,10 @@ use crate::state::State;
 
 pub(crate) fn run_repl(mut state: State) -> Result<(), std::io::Error> {
     let exec = Executor {};
-    let mut rl =
-        Editor::new().map_err(|e| std::io::Error::new(std::io::ErrorKind::Interrupted, e))?;
+    let mut conf_builder = Config::builder();
+    conf_builder.set_completion_type(rustyline::CompletionType::List);
+    let mut rl = Editor::with_config(conf_builder.build())
+        .map_err(|e| std::io::Error::new(std::io::ErrorKind::Interrupted, e))?;
 
     let command_dispatcher = Rc::new(state.command_dispatcher.clone());
     let env = Rc::new(state.env.clone());
