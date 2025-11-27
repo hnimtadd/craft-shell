@@ -4,11 +4,20 @@ use std::{
     path::Path,
 };
 
-use crate::state::State;
+use std::collections::HashMap;
 
-pub fn find_executable_in_path(filename: &str, state: &State) -> Option<std::path::PathBuf> {
-    let paths = state.env.get("PATH")?;
-    for path_str in paths.split(":") {
+// Find an executable in the PATH environment variable
+// if filename is None, return all executables in the PATH
+pub fn find_executable_in_path(
+    filename: Option<&str>,
+    env: &HashMap<String, String>,
+) -> Vec<std::path::PathBuf> {
+    let Some(paths) = env.get("PATH") else {
+        return vec![];
+    };
+
+    let mut executables = Vec::new();
+    for path_str in paths.split(':') {
         let path = Path::new(path_str);
 
         // Try to read directory entries - skip if directory doesn't exist
@@ -22,17 +31,17 @@ pub fn find_executable_in_path(filename: &str, state: &State) -> Option<std::pat
             let Some(entry_filename) = entry_path.file_name() else {
                 continue;
             };
-            if entry_filename != filename {
+            if filename.is_some() && entry_filename != filename.unwrap() {
                 continue;
             };
 
             // Check if it's executable
             if is_executable(&entry_path) {
-                return Some(entry_path);
+                executables.push(entry_path);
             }
         }
     }
-    None
+    executables
 }
 
 /// Check if a file is executable (has execute permission)

@@ -64,6 +64,7 @@ impl Command for ExecutableCommand {
     }
 }
 
+#[derive(Clone)]
 pub struct CommandDispatcher {
     command_map: HashMap<String, Rc<dyn Command>>,
 }
@@ -89,17 +90,26 @@ impl CommandDispatcher {
         if let Some(command) = self.command_map.get(name) {
             return Ok(Kind::Builtin(command.clone()));
         }
-        if let Some(path) = find_executable_in_path(name, state) {
+        let paths = find_executable_in_path(Some(name), &state.env);
+        if let Some(path) = paths.first() {
             let file_name = path
                 .file_name()
                 .and_then(|f| f.to_str())
                 .unwrap_or("")
                 .to_string();
-            return Ok(Kind::Executable(ExecutableCommand { path, file_name }));
+            return Ok(Kind::Executable(ExecutableCommand {
+                path: path.to_path_buf(),
+                file_name,
+            }));
         }
         return Err(std::io::Error::new(
             std::io::ErrorKind::NotFound,
             "not found",
         ));
+    }
+
+    /// Get list of all registered builtin command names (for completion)
+    pub fn get_builtin_names(&self) -> Vec<String> {
+        self.command_map.keys().cloned().collect()
     }
 }

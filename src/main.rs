@@ -16,7 +16,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let env_vars = env::vars().collect::<HashMap<String, String>>();
     let curr_dir = env::current_dir()?;
 
-    let mut state = State::new(command_dispatcher, env_vars, curr_dir);
-    run_repl(&mut state)?;
+    let state = State::new(command_dispatcher, env_vars, curr_dir);
+    run_repl(state)?;
     Ok(())
 }
