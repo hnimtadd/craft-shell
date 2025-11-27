@@ -89,13 +89,16 @@ impl Completer for CraftCompleter {
         let filtered = fuzzy_search(inputted, candidates);
 
         // Convert to Pair (display, replacement)
-        let pairs: Vec<rustyline::completion::Pair> = filtered
+        let mut pairs: Vec<rustyline::completion::Pair> = filtered
             .into_iter()
             .map(|s| rustyline::completion::Pair {
                 display: s.clone(),
                 replacement: s + " ", // add a whitespace at the end of edited line
             })
             .collect();
+
+        // Sort alphabetically by display name, which is path in this case
+        pairs.sort_by(|a, b| a.display.cmp(&b.display));
 
         Ok((0, pairs))
     }
