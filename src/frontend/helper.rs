@@ -93,7 +93,7 @@ impl Completer for CraftCompleter {
             .into_iter()
             .map(|s| rustyline::completion::Pair {
                 display: s.clone(),
-                replacement: s,
+                replacement: s + " ", // add a whitespace at the end of edited line
             })
             .collect();
 
