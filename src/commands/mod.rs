@@ -2,26 +2,17 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use crate::{
-    commands::{
-        cd_cmd::CdCommand, echo_cmd::EchoCommand, exit_cmd::ExitCommand, pwd_cmd::PWDCommand,
-        type_cmd::TypeCommand, utils::find_executable_in_path,
-    },
-    state::State,
-};
+use crate::{commands::utils::find_executable_in_path, state::State};
 
 pub mod cd_cmd;
 pub mod echo_cmd;
 pub mod executor;
 pub mod exit_cmd;
+pub mod history_cmd;
 pub mod io;
 pub mod pwd_cmd;
 pub mod type_cmd;
 pub mod utils;
-
-// Re-export IO for convenience (currently unused, kept for future use)
-#[allow(unused_imports)]
-pub use io::IO;
 
 pub trait Command {
     fn execute(
@@ -73,11 +64,13 @@ impl CommandDispatcher {
         let mut command_dispatcher = Self {
             command_map: HashMap::new(),
         };
-        command_dispatcher.register_command(echo_cmd::NAME, Rc::new(EchoCommand {}));
-        command_dispatcher.register_command(exit_cmd::NAME, Rc::new(ExitCommand {}));
-        command_dispatcher.register_command(type_cmd::NAME, Rc::new(TypeCommand {}));
-        command_dispatcher.register_command(pwd_cmd::NAME, Rc::new(PWDCommand {}));
-        command_dispatcher.register_command(cd_cmd::NAME, Rc::new(CdCommand {}));
+        command_dispatcher.register_command(echo_cmd::NAME, Rc::new(echo_cmd::EchoCommand {}));
+        command_dispatcher.register_command(exit_cmd::NAME, Rc::new(exit_cmd::ExitCommand {}));
+        command_dispatcher.register_command(type_cmd::NAME, Rc::new(type_cmd::TypeCommand {}));
+        command_dispatcher.register_command(pwd_cmd::NAME, Rc::new(pwd_cmd::PWDCommand {}));
+        command_dispatcher.register_command(cd_cmd::NAME, Rc::new(cd_cmd::CdCommand {}));
+        command_dispatcher
+            .register_command(history_cmd::NAME, Rc::new(history_cmd::HistoryCommand {}));
         command_dispatcher
     }
 
