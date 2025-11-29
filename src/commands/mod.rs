@@ -19,7 +19,8 @@ pub mod pwd_cmd;
 pub mod type_cmd;
 pub mod utils;
 
-// Re-export IO for convenience
+// Re-export IO for convenience (currently unused, kept for future use)
+#[allow(unused_imports)]
 pub use io::IO;
 
 pub trait Command {
@@ -27,7 +28,6 @@ pub trait Command {
         &self,
         args: Vec<String>,
         state: &mut State,
-        stdio: &mut IO,
     ) -> Result<i32, Box<dyn std::error::Error>>;
     fn validate(&self, args: Vec<String>) -> Result<(), Box<dyn std::error::Error>>;
 }
@@ -47,7 +47,6 @@ impl Command for ExecutableCommand {
         &self,
         args: Vec<String>,
         _state: &mut State,
-        _stdio: &mut IO,
     ) -> Result<i32, Box<dyn std::error::Error>> {
         let Some(file_name) = &self.path.file_name() else {
             return Err(Box::new(std::io::Error::other("failed to get basename")));

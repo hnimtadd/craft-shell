@@ -1,10 +1,17 @@
 use crate::{
-    commands::io::IO,
     commands::{Command, Kind},
-    parser::ast::{PipelineCommand, Redirect, SimpleCommand, AST},
+    parser::ast::{PipelineCommand, Redirect, RedirectKind, SimpleCommand, AST},
     state::State,
 };
-use std::path::Path;
+use nix::{
+    sys::wait::waitpid,
+    unistd::{close, dup2, fork, ForkResult, Pid},
+};
+use std::{
+    ffi::CString,
+    fs::{File, OpenOptions},
+    os::unix::io::{AsRawFd, RawFd},
+};
 
 pub struct Executor;
 
@@ -13,23 +20,24 @@ impl Executor {
         match ast {
             AST::Pipeline(PipelineCommand { commands }) => {
                 if commands.len() == 1 {
-                    // Single command - execute without pipes
-                    self.execute_single_command(&commands[0], state)
+                    // Single command - execute directly in main shell
+                    self.execute_simple_command(&commands[0], state)
                 } else {
-                    // Multiple commands - execute with pipes
+                    // Multiple commands - execute with pipes (fork all)
                     self.execute_pipeline(commands, state)
                 }
             }
-            AST::SimpleCommand(SimpleCommand {
-                name: _,
-                args: _,
-                redirects: _,
-            }) => panic!("Not implemented!"),
+            AST::SimpleCommand(_) => {
+                // SimpleCommand should always be wrapped in Pipeline by parser
+                panic!("SimpleCommand should be wrapped in Pipeline!")
+            }
         }
     }
 
-    /// Execute a single command (no pipeline)
-    fn execute_single_command(
+    /// Execute a single command directly in the main shell (no pipeline)
+    /// Builtins run directly and can modify state
+    /// External commands are forked
+    fn execute_simple_command(
         &self,
         cmd_node: &AST,
         state: &mut State,
@@ -45,25 +53,36 @@ impl Executor {
                     // Validate
                     let validation_result = match &kind {
                         Kind::Builtin(cmd) => cmd.validate(args.to_vec()),
-                        Kind::Executable(command) => command.validate(args.to_vec()),
+                        Kind::Executable(cmd) => cmd.validate(args.to_vec()),
                     };
 
                     if let Err(err) = validation_result {
                         eprintln!("{}: {}", name, err);
-                        return Ok(0);
+                        state.last_exit_code = 1;
+                        return Ok(1);
                     }
 
                     // Execute
                     let result = match kind {
                         Kind::Builtin(builtin) => {
-                            self.execute_builtin(builtin, args.to_vec(), state, redirects)
+                            // For single builtin commands with redirects, we need to handle
+                            // stdout/stderr redirection. We fork to avoid affecting parent's fds.
+                            if !redirects.is_empty() {
+                                self.execute_builtin_with_redirects(
+                                    &builtin,
+                                    args.to_vec(),
+                                    state,
+                                    redirects,
+                                )
+                            } else {
+                                // No redirects - run directly
+                                builtin.execute(args.to_vec(), state)
+                            }
                         }
-                        Kind::Executable(exec) => self.execute_external(
-                            Path::new(&exec.file_name),
-                            args,
-                            redirects,
-                            state,
-                        ),
+                        Kind::Executable(exec) => {
+                            // Fork and exec external command
+                            self.execute_external_single(exec.file_name, args, redirects)
+                        }
                     };
 
                     match result {
@@ -73,12 +92,14 @@ impl Executor {
                         }
                         Err(err) => {
                             eprintln!("{}: {}", name, err);
+                            state.last_exit_code = 1;
                             Ok(1)
                         }
                     }
                 }
                 Err(err) => {
                     eprintln!("{}: {}", name, err);
+                    state.last_exit_code = 127;
                     Ok(127)
                 }
             }
@@ -87,47 +108,271 @@ impl Executor {
         }
     }
 
+    /// Execute a builtin command with redirects by forking
+    fn execute_builtin_with_redirects(
+        &self,
+        builtin: &std::rc::Rc<dyn crate::commands::Command>,
+        args: Vec<String>,
+        state: &mut State,
+        redirects: &[Redirect],
+    ) -> Result<i32, Box<dyn std::error::Error>> {
+        match unsafe { fork() } {
+            Ok(ForkResult::Child) => {
+                // Apply redirects
+                self.apply_redirects_in_child(redirects);
+
+                // Execute builtin - println! goes to redirected stdout
+                let exit_code = builtin.execute(args, state).unwrap_or(1);
+                std::process::exit(exit_code);
+            }
+            Ok(ForkResult::Parent { child }) => {
+                // Wait for child
+                let status = waitpid(child, None)?;
+                let exit_code = match status {
+                    nix::sys::wait::WaitStatus::Exited(_, code) => code,
+                    _ => 1,
+                };
+                Ok(exit_code)
+            }
+            Err(e) => Err(Box::new(std::io::Error::other(format!(
+                "Fork failed: {}",
+                e
+            )))),
+        }
+    }
+
     /// Execute a pipeline of commands with OS pipes
-    /// Each command's stdout is connected to the next command's stdin via kernel pipe buffers
+    /// Each command runs in its own subprocess (fork)
+    /// stdout of each command connects to stdin of the next via pipe
     fn execute_pipeline(
         &self,
-        _commands: &[AST],
-        _state: &mut State,
+        commands: &[AST],
+        state: &mut State,
     ) -> Result<i32, Box<dyn std::error::Error>> {
-        panic!("Not implemented!")
+        let num_commands = commands.len();
+        let mut prev_read_fd: Option<RawFd> = None;
+        let mut child_pids: Vec<Pid> = Vec::new();
+
+        for (i, cmd) in commands.iter().enumerate() {
+            let is_last = i == num_commands - 1;
+
+            // Create pipe for this command's output (unless it's the last command)
+            let (pipe_read, pipe_write) = if !is_last {
+                let (r, w) = create_pipe_fds();
+                (Some(r), Some(w))
+            } else {
+                (None, None)
+            };
+
+            match unsafe { fork() } {
+                Ok(ForkResult::Child) => {
+                    // CHILD PROCESS
+
+                    // Redirect stdin from previous pipe (if not first command)
+                    if let Some(fd) = prev_read_fd {
+                        dup2(fd, 0).expect("Failed to dup2 stdin");
+                        close(fd).ok();
+                    }
+
+                    // Redirect stdout to current pipe (if not last command)
+                    if let Some(fd) = pipe_write {
+                        dup2(fd, 1).expect("Failed to dup2 stdout");
+                        close(fd).ok();
+                    }
+
+                    // Close the read end of current pipe in child
+                    // (it will be used by next command, not this one)
+                    if let Some(fd) = pipe_read {
+                        close(fd).ok();
+                    }
+
+                    // Execute the command
+                    let exit_code = self.execute_command_in_child(cmd, state);
+                    std::process::exit(exit_code);
+                }
+                Ok(ForkResult::Parent { child }) => {
+                    // PARENT PROCESS
+                    child_pids.push(child);
+
+                    // Close the previous read fd (child has it now)
+                    if let Some(fd) = prev_read_fd {
+                        close(fd).ok();
+                    }
+
+                    // Close the write end of current pipe (child has it)
+                    if let Some(fd) = pipe_write {
+                        close(fd).ok();
+                    }
+
+                    // Save read end for next command
+                    prev_read_fd = pipe_read;
+                }
+                Err(e) => {
+                    return Err(Box::new(std::io::Error::other(format!(
+                        "Fork failed: {}",
+                        e
+                    ))));
+                }
+            }
+        }
+
+        // Wait for all children and get the last exit code
+        let mut last_exit_code = 0;
+        for pid in child_pids {
+            let status = waitpid(pid, None)?;
+            last_exit_code = match status {
+                nix::sys::wait::WaitStatus::Exited(_, code) => code,
+                _ => 1,
+            };
+        }
+
+        state.last_exit_code = last_exit_code;
+        Ok(last_exit_code)
     }
 
-    /// Execute external command with redirects
-    /// Follows BASH/POSIX behavior: processes redirects left-to-right,
-    /// last redirect for each fd wins, but all files are opened/truncated
-    fn execute_external(
+    /// Execute a command in a child process (after fork)
+    /// This is called from the child side of the fork
+    fn execute_command_in_child(&self, cmd: &AST, state: &mut State) -> i32 {
+        match cmd {
+            AST::SimpleCommand(SimpleCommand {
+                name,
+                args,
+                redirects,
+            }) => {
+                // Apply file redirects (on top of pipe redirects)
+                self.apply_redirects_in_child(redirects);
+
+                match state.command_dispatcher.resolve_command(name, state) {
+                    Ok(Kind::Builtin(builtin)) => {
+                        // Execute builtin - println! goes to redirected stdout
+                        builtin.execute(args.to_vec(), state).unwrap_or(1)
+                    }
+                    Ok(Kind::Executable(exec)) => {
+                        // exec() replaces the process image
+                        self.exec_external(exec.file_name, args)
+                    }
+                    Err(_) => {
+                        eprintln!("{}: command not found", name);
+                        127
+                    }
+                }
+            }
+            _ => 1,
+        }
+    }
+
+    /// Apply file redirects in a child process using dup2
+    fn apply_redirects_in_child(&self, redirects: &[Redirect]) {
+        for redirect in redirects {
+            let file_result = match redirect.kind {
+                RedirectKind::Input => File::open(&redirect.target),
+                RedirectKind::Output => OpenOptions::new()
+                    .write(true)
+                    .create(true)
+                    .truncate(true)
+                    .open(&redirect.target),
+                RedirectKind::Append => OpenOptions::new()
+                    .write(true)
+                    .create(true)
+                    .append(true)
+                    .open(&redirect.target),
+            };
+
+            match file_result {
+                Ok(file) => {
+                    let file_fd = file.as_raw_fd();
+                    let target_fd = redirect.fd as i32;
+
+                    if let Err(e) = dup2(file_fd, target_fd) {
+                        eprintln!("Failed to redirect fd {}: {}", target_fd, e);
+                    }
+                    // Note: Don't close file_fd here - dup2 doesn't close it
+                    // and File will close it when dropped
+                }
+                Err(e) => {
+                    eprintln!("{}: {}", redirect.target, e);
+                }
+            }
+        }
+    }
+
+    /// Execute an external command using exec (replaces current process)
+    /// This is called in a child process
+    fn exec_external(&self, executable_path: String, args: &[String]) -> i32 {
+        // Convert path and args to CStrings for execvp
+        let path_cstr = match CString::new(executable_path.as_bytes()) {
+            Ok(s) => s,
+            Err(_) => {
+                eprintln!("Invalid executable path");
+                return 1;
+            }
+        };
+
+        // Build argv: [program_name, arg1, arg2, ...]
+        let mut c_args: Vec<CString> = Vec::with_capacity(args.len() + 1);
+        c_args.push(path_cstr.clone());
+
+        for arg in args {
+            match CString::new(arg.as_bytes()) {
+                Ok(s) => c_args.push(s),
+                Err(_) => {
+                    eprintln!("Invalid argument");
+                    return 1;
+                }
+            }
+        }
+
+        // execvp replaces the current process
+        match nix::unistd::execvp(&path_cstr, &c_args) {
+            Ok(_) => unreachable!(), // execvp doesn't return on success
+            Err(e) => {
+                eprintln!("{}: {}", executable_path, e);
+                127
+            }
+        }
+    }
+
+    /// Execute a single external command (not in pipeline)
+    /// Forks, applies redirects, and execs
+    fn execute_external_single(
         &self,
-        _executable_path: &Path,
-        _args: &[String],
-        _redirects: &[Redirect],
-        _state: &State,
+        executable_path: String,
+        args: &[String],
+        redirects: &[Redirect],
     ) -> Result<i32, Box<dyn std::error::Error>> {
-        panic!("Not implemented!")
-    }
+        match unsafe { fork() } {
+            Ok(ForkResult::Child) => {
+                // Apply redirects
+                self.apply_redirects_in_child(redirects);
 
-    // Note: Builtin commands in pipelines are not currently supported
-    // This is similar to bash behavior where many builtins don't work properly in pipelines
-    // or run in a subshell which doesn't affect the parent shell state
-
-    pub fn execute_builtin(
-        &self,
-        _builtin: std::rc::Rc<dyn Command>,
-        _args: Vec<String>,
-        _state: &mut State,
-        _redirects: &[Redirect],
-    ) -> Result<i32, Box<dyn std::error::Error>> {
-        panic!("Not implemented!")
+                // exec replaces the process
+                let exit_code = self.exec_external(executable_path, args);
+                std::process::exit(exit_code);
+            }
+            Ok(ForkResult::Parent { child }) => {
+                // Wait for child
+                let status = waitpid(child, None)?;
+                let exit_code = match status {
+                    nix::sys::wait::WaitStatus::Exited(_, code) => code,
+                    _ => 1,
+                };
+                Ok(exit_code)
+            }
+            Err(e) => Err(Box::new(std::io::Error::other(format!(
+                "Fork failed: {}",
+                e
+            )))),
+        }
     }
+}
 
-    /// Prepare IO struct with appropriate writers based on redirects
-    /// Redirects are applied left-to-right, last one wins for each fd
-    #[allow(unused)]
-    fn prepare_redirects(&self, _redirects: &[Redirect]) -> Result<IO, Box<dyn std::error::Error>> {
-        panic!("Not implemented!")
+/// Create a pipe and return (read_fd, write_fd)
+fn create_pipe_fds() -> (RawFd, RawFd) {
+    let mut fds: [i32; 2] = [0, 0];
+    unsafe {
+        if libc::pipe(fds.as_mut_ptr()) != 0 {
+            panic!("Failed to create pipe");
+        }
     }
+    (fds[0], fds[1])
 }

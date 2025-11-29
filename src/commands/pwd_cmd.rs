@@ -1,8 +1,4 @@
-use crate::{
-    commands::{Command, IO},
-    state::State,
-};
-use std::io::Write;
+use crate::{commands::Command, state::State};
 
 pub const NAME: &str = "pwd";
 pub struct PWDCommand {}
@@ -12,9 +8,8 @@ impl Command for PWDCommand {
         &self,
         _: Vec<String>,
         state: &mut State,
-        stdio: &mut IO,
     ) -> Result<i32, Box<dyn std::error::Error>> {
-        writeln!(stdio.stdout, "{}", state.curr_dir.display())?;
+        println!("{}", state.curr_dir.display());
         Ok(0)
     }
 

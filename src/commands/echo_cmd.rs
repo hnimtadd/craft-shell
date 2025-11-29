@@ -1,8 +1,4 @@
-use crate::{
-    commands::{Command, IO},
-    state::State,
-};
-use std::io::Write;
+use crate::{commands::Command, state::State};
 
 pub const NAME: &str = "echo";
 
@@ -13,9 +9,8 @@ impl Command for EchoCommand {
         &self,
         args: Vec<String>,
         _state: &mut State,
-        stdio: &mut IO,
     ) -> Result<i32, Box<dyn std::error::Error>> {
-        writeln!(stdio.stdout, "{}", args.join(" "))?;
+        println!("{}", args.join(" "));
         Ok(0)
     }
 

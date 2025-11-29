@@ -51,6 +51,7 @@ fn is_executable(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
+#[allow(unused)]
 pub fn new_file(path: &Path) -> Result<std::fs::File, std::io::Error> {
     // Depending on the platform, File::create function may fail if the full directory path does not exist.
     // Create all parent folder first.

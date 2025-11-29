@@ -9,7 +9,7 @@ rust-version = "1.80"
 anyhow = "1.0.68"                                # error handling
 bytes = "1.3.0"                                  # helps manage buffers
 libc = "0.2"                                     # Low-level C library bindings
-nix = { version = "0.29", features = ["process", "signal"] }  # Unix syscalls for pipes
+nix = { version = "0.29", features = ["process", "signal", "fs"] }  # Unix syscalls for pipes
 rustyline = { version = "17.0.2", features = ["derive"] }
 thiserror = "1.0.38"                             # error handling
 
