@@ -299,6 +299,13 @@ impl Executor {
     /// Execute an external command using exec (replaces current process)
     /// This is called in a child process
     fn exec_external(&self, executable_path: String, args: &[String]) -> i32 {
+        // Reset SIGPIPE to default behavior before exec
+        // This ensures external commands die silently on broken pipes
+        // instead of printing "write error: Broken pipe"
+        unsafe {
+            libc::signal(libc::SIGPIPE, libc::SIG_DFL);
+        }
+
         // Convert path and args to CStrings for execvp
         let path_cstr = match CString::new(executable_path.as_bytes()) {
             Ok(s) => s,
