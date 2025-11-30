@@ -3,12 +3,13 @@ use std::rc::Rc;
 
 use rustyline::completion::Completer;
 use rustyline::highlight::MatchingBracketHighlighter;
-use rustyline::hint::HistoryHinter;
+use rustyline::hint::Hinter;
 use rustyline::validate::MatchingBracketValidator;
-use rustyline::{Completer, Helper, Highlighter, Hinter, Validator};
+use rustyline::{Completer, Context, Helper, Highlighter, Hinter, Validator};
 
 use crate::commands::utils::find_executable_in_path;
 use crate::commands::CommandDispatcher;
+use crate::history::history::History;
 
 /// The main helper for the craft shell
 /// Combines completer, hinter, validator, and highlighter
@@ -21,19 +22,20 @@ pub struct CraftHelper {
     #[rustyline(Validator)]
     validator: MatchingBracketValidator,
     #[rustyline(Hinter)]
-    hinter: HistoryHinter,
+    hinter: CraftHinter,
 }
 
 impl CraftHelper {
     pub fn new(
         command_dispatcher: Rc<CommandDispatcher>,
         env: Rc<HashMap<String, String>>,
+        history: History,
     ) -> Self {
         CraftHelper {
             completer: CraftCompleter::new(command_dispatcher, env),
             highlighter: MatchingBracketHighlighter::new(),
             validator: MatchingBracketValidator::new(),
-            hinter: HistoryHinter::new(),
+            hinter: CraftHinter::new(history),
         }
     }
 }
@@ -112,4 +114,48 @@ fn fuzzy_search(inputted: &str, candidates: Vec<String>) -> Vec<String> {
         }
     }
     results
+}
+
+impl Hinter for CraftHinter {
+    type Hint = String;
+
+    fn hint(&self, line: &str, pos: usize, ctx: &Context) -> Option<String> {
+        let entries = self.recent_commands(line, ctx);
+
+        if entries.is_empty() {
+            None
+        } else {
+            Some(entries[0][pos..].to_string())
+        }
+    }
+}
+
+pub struct CraftHinter {
+    history: History,
+}
+
+impl CraftHinter {
+    fn new(history: History) -> Self {
+        Self { history }
+    }
+
+    fn recent_commands(&self, line: &str, _: &Context) -> Vec<String> {
+        let mut entries = vec![];
+        if line.is_empty() {
+            return vec![];
+        }
+
+        // Use the shared history's entries() method
+        for command in self.history.entries().iter().rev() {
+            if line.is_empty() {
+                entries.push(command.to_string());
+                continue;
+            }
+            if command.starts_with(line) {
+                entries.push(command.to_string());
+            }
+        }
+
+        entries
+    }
 }

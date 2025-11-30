@@ -19,8 +19,11 @@ pub(crate) fn run_repl(mut state: State) -> Result<(), std::io::Error> {
 
     let command_dispatcher = Rc::new(state.command_dispatcher.clone());
     let env = Rc::new(state.env.clone());
+    // Clone the history - since it uses Rc<RefCell<...>> internally,
+    // this shares the same underlying data with state.history
+    let history = state.history.clone();
 
-    let helper = CraftHelper::new(command_dispatcher, env);
+    let helper = CraftHelper::new(command_dispatcher, env, history);
     rl.set_helper(Some(helper));
 
     loop {
@@ -50,6 +53,13 @@ pub(crate) fn run_repl(mut state: State) -> Result<(), std::io::Error> {
             }
         };
     }
+
+    let _ = state.history.save().map_err(|err| {
+        std::io::Error::new(
+            std::io::ErrorKind::Other,
+            format!("could not save history to file, {}", err),
+        )
+    })?;
 
     Ok(())
 }

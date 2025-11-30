@@ -1,51 +1,50 @@
 use crate::{commands::Command, state::State};
+
 pub const NAME: &str = "history";
 pub struct HistoryCommand {}
 
 impl Command for HistoryCommand {
+    /// current support history:
+    ///  history [limit] - print last n entries from history (default is all entries)
+    ///  history -r file_path: read history from file, so next arg must be a file path
     fn execute(
         &self,
         args: Vec<String>,
         state: &mut State,
     ) -> Result<i32, Box<dyn std::error::Error>> {
-        let limit = if let Some(limit) = args.first() {
-            // underline implementation from iter take take care case history
-            // is shorter than this limit, so we don't have to get the min one.
-            limit.parse::<usize>()?
+        // Check if the first argument is -r and if so, read history from file
+        if args.first() == Some(&"-r".to_string()) {
+            let file_path = args.get(1).ok_or_else(|| {
+                std::io::Error::new(std::io::ErrorKind::InvalidInput, "missing file path")
+            })?;
+            let contents = std::fs::read_to_string(file_path)?;
+            // add entries to history
+            for entry in contents.lines() {
+                state.history.push(entry.to_string());
+            }
+            return Ok(0);
+        }
+
+        // if not -r, print last n entries from history
+        let entries = state.history.entries();
+        let total = entries.len();
+
+        let limit = if let Some(limit_str) = args.first() {
+            limit_str.parse::<usize>()?.min(total)
         } else {
-            state.history.len()
+            total
         };
 
-        let skip_offset = state.history.len() - limit;
+        let skip_offset = total.saturating_sub(limit);
 
-        // get n last entries from history and print then with index
-        for (idx, command) in state.history.iter().skip(skip_offset).enumerate() {
+        // get n last entries from history and print them with index
+        for (idx, command) in entries.iter().skip(skip_offset).enumerate() {
             println!(" {} {}", idx + skip_offset, command);
         }
         Ok(0)
     }
 
-    fn validate(&self, args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
-        if args.is_empty() {
-            return Ok(());
-        }
-        if args.len() != 1 {
-            return Err(Box::new(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                "too many arguments",
-            )));
-        };
-        let arg = args.first().unwrap();
-        let _ = arg.parse::<usize>().map_err(|err| {
-            return std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                format!("invalid input, {}", err),
-            );
-        })?;
-        return Ok(());
+    fn validate(&self, _args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
+        Ok(())
     }
-}
-
-pub fn load_history() -> Vec<String> {
-    vec![]
 }
