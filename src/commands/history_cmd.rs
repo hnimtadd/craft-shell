@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use crate::{commands::Command, state::State};
 
 pub const NAME: &str = "history";
@@ -22,6 +24,14 @@ impl Command for HistoryCommand {
             for entry in contents.lines() {
                 state.history.push(entry.to_string());
             }
+            return Ok(0);
+        }
+
+        if args.first() == Some(&"-w".to_string()) {
+            let file_path = args.get(1).ok_or_else(|| {
+                std::io::Error::new(std::io::ErrorKind::InvalidInput, "missing file path")
+            })?;
+            state.history.save(Some(Path::new(file_path)))?;
             return Ok(0);
         }
 

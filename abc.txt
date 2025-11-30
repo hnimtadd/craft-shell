@@ -1,0 +1,6 @@
+ls
+ll
+echo
+echo "abc"
+history
+history -w ./abc.txt

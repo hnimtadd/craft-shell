@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::io::{BufRead, BufReader, Write};
+use std::path::Path;
 use std::rc::Rc;
 
 /// Internal history storage
@@ -64,8 +65,13 @@ impl History {
     }
 
     /// Save history to file
-    pub fn save(&self) -> Result<(), Box<dyn std::error::Error>> {
-        let mut file = std::fs::File::create("~/craft-shell/history.txt").map_err(|err| {
+    pub fn save(&self, path: Option<&Path>) -> Result<(), Box<dyn std::error::Error>> {
+        let file_path = if let Some(path) = path {
+            path
+        } else {
+            Path::new("~/craft-shell/history.txt")
+        };
+        let mut file = std::fs::File::create(file_path).map_err(|err| {
             std::io::Error::new(
                 std::io::ErrorKind::Other,
                 format!("could not open the file to save history: {}", err),

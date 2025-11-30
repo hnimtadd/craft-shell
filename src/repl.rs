@@ -54,7 +54,7 @@ pub(crate) fn run_repl(mut state: State) -> Result<(), std::io::Error> {
         };
     }
 
-    let _ = state.history.save().map_err(|err| {
+    let _ = state.history.save(None).map_err(|err| {
         std::io::Error::new(
             std::io::ErrorKind::Other,
             format!("could not save history to file, {}", err),
