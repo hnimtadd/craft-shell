@@ -71,7 +71,7 @@ pub(crate) fn run_repl(mut state: State) -> Result<(), std::io::Error> {
 
     let _ = state
         .history
-        .save_history_to_file(History::default_path(), None)
+        .save_history_to_file(&History::default_path(), None)
         .map_err(|err| {
             std::io::Error::new(
                 std::io::ErrorKind::Other,

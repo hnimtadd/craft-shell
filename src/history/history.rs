@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::env;
 use std::fs::OpenOptions;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::rc::Rc;
@@ -63,7 +64,7 @@ impl History {
         let mut entries = Vec::new();
         let mut next_id = 1u64;
 
-        if let Ok(file) = open_file(Self::default_path(), Some(OpenOptions::new().read(true))) {
+        if let Ok(file) = open_file(&Self::default_path(), Some(OpenOptions::new().read(true))) {
             let reader = BufReader::new(file);
             for line_result in reader.lines() {
                 if let Ok(line) = line_result {
@@ -155,8 +156,8 @@ impl History {
     }
 
     /// Get the default history file path (with ~ that will be expanded)
-    pub fn default_path() -> &'static str {
-        "~/.craft-shell/history.txt"
+    pub fn default_path() -> String {
+        env::var("HISTFILE").unwrap_or("~/.craft-shell/history.txt".to_string())
     }
 
     /// Read history from a file path (expands ~ automatically)
