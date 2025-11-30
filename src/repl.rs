@@ -13,6 +13,7 @@ pub(crate) fn run_repl(mut state: State) -> Result<(), std::io::Error> {
     let exec = Executor {};
     let mut conf_builder = Config::builder();
     conf_builder.set_completion_type(rustyline::CompletionType::List);
+    conf_builder.set_auto_add_history(true);
     let mut rl = Editor::with_config(conf_builder.build())
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::Interrupted, e))?;
 
