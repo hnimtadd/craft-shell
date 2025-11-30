@@ -16,15 +16,16 @@ use std::{
 pub struct Executor;
 
 impl Executor {
-    pub fn execute(&self, ast: &AST, state: &mut State) -> Result<i32, Box<dyn std::error::Error>> {
+    pub fn execute(&self, ast: &AST, state: &mut State) -> bool {
         match ast {
             AST::Pipeline(PipelineCommand { commands }) => {
                 if commands.len() == 1 {
                     // Single command - execute directly in main shell
                     self.execute_simple_command(&commands[0], state)
+                        .unwrap_or(false)
                 } else {
                     // Multiple commands - execute with pipes (fork all)
-                    self.execute_pipeline(commands, state)
+                    self.execute_pipeline(commands, state).unwrap_or(false)
                 }
             }
             AST::SimpleCommand(_) => {
@@ -41,7 +42,7 @@ impl Executor {
         &self,
         cmd_node: &AST,
         state: &mut State,
-    ) -> Result<i32, Box<dyn std::error::Error>> {
+    ) -> Result<bool, Box<dyn std::error::Error>> {
         if let AST::SimpleCommand(SimpleCommand {
             name,
             args,
@@ -59,7 +60,7 @@ impl Executor {
                     if let Err(err) = validation_result {
                         eprintln!("{}: {}", name, err);
                         state.last_exit_code = 1;
-                        return Ok(1);
+                        return Ok(true);
                     }
 
                     // Execute
@@ -86,25 +87,25 @@ impl Executor {
                     };
 
                     match result {
-                        Ok(status_code) => {
+                        Ok((status_code, r#continue)) => {
                             state.last_exit_code = status_code;
-                            Ok(status_code)
+                            Ok(r#continue)
                         }
                         Err(err) => {
                             eprintln!("{}: {}", name, err);
                             state.last_exit_code = 1;
-                            Ok(1)
+                            Ok(false)
                         }
                     }
                 }
                 Err(err) => {
                     eprintln!("{}: {}", name, err);
                     state.last_exit_code = 127;
-                    Ok(127)
+                    Ok(true)
                 }
             }
         } else {
-            Ok(0)
+            Ok(true)
         }
     }
 
@@ -115,14 +116,14 @@ impl Executor {
         args: Vec<String>,
         state: &mut State,
         redirects: &[Redirect],
-    ) -> Result<i32, Box<dyn std::error::Error>> {
+    ) -> Result<(i32, bool), Box<dyn std::error::Error>> {
         match unsafe { fork() } {
             Ok(ForkResult::Child) => {
                 // Apply redirects
                 self.apply_redirects_in_child(redirects);
 
                 // Execute builtin - println! goes to redirected stdout
-                let exit_code = builtin.execute(args, state).unwrap_or(1);
+                let (exit_code, _) = builtin.execute(args, state).unwrap_or((1, true));
                 std::process::exit(exit_code);
             }
             Ok(ForkResult::Parent { child }) => {
@@ -132,7 +133,7 @@ impl Executor {
                     nix::sys::wait::WaitStatus::Exited(_, code) => code,
                     _ => 1,
                 };
-                Ok(exit_code)
+                Ok((exit_code, true))
             }
             Err(e) => Err(Box::new(std::io::Error::other(format!(
                 "Fork failed: {}",
@@ -148,7 +149,7 @@ impl Executor {
         &self,
         commands: &[AST],
         state: &mut State,
-    ) -> Result<i32, Box<dyn std::error::Error>> {
+    ) -> Result<bool, Box<dyn std::error::Error>> {
         let num_commands = commands.len();
         let mut prev_read_fd: Option<RawFd> = None;
         let mut child_pids: Vec<Pid> = Vec::new();
@@ -187,7 +188,7 @@ impl Executor {
                     }
 
                     // Execute the command
-                    let exit_code = self.execute_command_in_child(cmd, state);
+                    let (exit_code, _) = self.execute_command_in_child(cmd, state);
                     std::process::exit(exit_code);
                 }
                 Ok(ForkResult::Parent { child }) => {
@@ -227,12 +228,12 @@ impl Executor {
         }
 
         state.last_exit_code = last_exit_code;
-        Ok(last_exit_code)
+        Ok(true)
     }
 
     /// Execute a command in a child process (after fork)
     /// This is called from the child side of the fork
-    fn execute_command_in_child(&self, cmd: &AST, state: &mut State) -> i32 {
+    fn execute_command_in_child(&self, cmd: &AST, state: &mut State) -> (i32, bool) {
         match cmd {
             AST::SimpleCommand(SimpleCommand {
                 name,
@@ -245,7 +246,7 @@ impl Executor {
                 match state.command_dispatcher.resolve_command(name, state) {
                     Ok(Kind::Builtin(builtin)) => {
                         // Execute builtin - println! goes to redirected stdout
-                        builtin.execute(args.to_vec(), state).unwrap_or(1)
+                        builtin.execute(args.to_vec(), state).unwrap_or((1, true))
                     }
                     Ok(Kind::Executable(exec)) => {
                         // exec() replaces the process image
@@ -253,11 +254,11 @@ impl Executor {
                     }
                     Err(_) => {
                         eprintln!("{}: command not found", name);
-                        127
+                        (127, true)
                     }
                 }
             }
-            _ => 1,
+            _ => (1, true),
         }
     }
 
@@ -298,7 +299,7 @@ impl Executor {
 
     /// Execute an external command using exec (replaces current process)
     /// This is called in a child process
-    fn exec_external(&self, executable_path: String, args: &[String]) -> i32 {
+    fn exec_external(&self, executable_path: String, args: &[String]) -> (i32, bool) {
         // Reset SIGPIPE to default behavior before exec
         // This ensures external commands die silently on broken pipes
         // instead of printing "write error: Broken pipe"
@@ -311,7 +312,7 @@ impl Executor {
             Ok(s) => s,
             Err(_) => {
                 eprintln!("Invalid executable path");
-                return 1;
+                return (1, true);
             }
         };
 
@@ -324,7 +325,7 @@ impl Executor {
                 Ok(s) => c_args.push(s),
                 Err(_) => {
                     eprintln!("Invalid argument");
-                    return 1;
+                    return (1, true);
                 }
             }
         }
@@ -334,7 +335,7 @@ impl Executor {
             Ok(_) => unreachable!(), // execvp doesn't return on success
             Err(e) => {
                 eprintln!("{}: {}", executable_path, e);
-                127
+                (127, true)
             }
         }
     }
@@ -346,14 +347,14 @@ impl Executor {
         executable_path: String,
         args: &[String],
         redirects: &[Redirect],
-    ) -> Result<i32, Box<dyn std::error::Error>> {
+    ) -> Result<(i32, bool), Box<dyn std::error::Error>> {
         match unsafe { fork() } {
             Ok(ForkResult::Child) => {
                 // Apply redirects
                 self.apply_redirects_in_child(redirects);
 
                 // exec replaces the process
-                let exit_code = self.exec_external(executable_path, args);
+                let (exit_code, _) = self.exec_external(executable_path, args);
                 std::process::exit(exit_code);
             }
             Ok(ForkResult::Parent { child }) => {
@@ -363,7 +364,7 @@ impl Executor {
                     nix::sys::wait::WaitStatus::Exited(_, code) => code,
                     _ => 1,
                 };
-                Ok(exit_code)
+                Ok((exit_code, true))
             }
             Err(e) => Err(Box::new(std::io::Error::other(format!(
                 "Fork failed: {}",

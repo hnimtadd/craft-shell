@@ -10,7 +10,7 @@ impl Command for TypeCommand {
         &self,
         args: Vec<String>,
         state: &mut State,
-    ) -> Result<i32, Box<dyn std::error::Error>> {
+    ) -> Result<(i32, bool), Box<dyn std::error::Error>> {
         let mut not_found = false;
         for arg in &args {
             if let Ok(kind) = state.command_dispatcher.resolve_command(arg, state) {
@@ -28,8 +28,8 @@ impl Command for TypeCommand {
             not_found = true;
         }
         match not_found {
-            true => Ok(1),
-            false => Ok(0),
+            true => Ok((1, true)),
+            false => Ok((0, true)),
         }
     }
 

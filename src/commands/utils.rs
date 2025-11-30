@@ -1,5 +1,5 @@
 use std::{
-    fs::{self, File},
+    fs::{self, File, OpenOptions},
     os::unix::fs::PermissionsExt,
     path::Path,
 };
@@ -63,4 +63,20 @@ pub fn new_file(path: &Path) -> Result<std::fs::File, std::io::Error> {
 
     File::create(path)
         .map_err(|e| std::io::Error::new(e.kind(), format!("{}: {}", path.display(), e)))
+}
+
+// open file with expanded path support, work-around as File::open doesn't support ~ expansion
+pub fn open_file(
+    path: &str,
+    mode: Option<&mut OpenOptions>,
+) -> Result<std::fs::File, std::io::Error> {
+    let path = if path.starts_with("~") {
+        let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".to_string());
+        path.replace("~", &home)
+    } else {
+        path.to_string()
+    };
+    mode.unwrap_or(OpenOptions::new().truncate(true).write(true))
+        .open(&path)
+        .map_err(|e| std::io::Error::new(e.kind(), format!("{}: {}", path, e)))
 }

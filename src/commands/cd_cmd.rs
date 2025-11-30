@@ -11,7 +11,7 @@ impl Command for CdCommand {
         &self,
         args: Vec<String>,
         state: &mut State,
-    ) -> Result<i32, Box<dyn std::error::Error>> {
+    ) -> Result<(i32, bool), Box<dyn std::error::Error>> {
         let target_dir = if let Some(arg) = args.first() {
             arg.as_str()
         } else if let Some(home) = state.env.get("HOME") {
@@ -30,9 +30,8 @@ impl Command for CdCommand {
                 let remaining_path = parts.iter().skip(1).copied().collect::<Vec<_>>().join("/");
                 PathBuf::from(home).join(remaining_path)
             } else {
-                return Err(Box::new(std::io::Error::other(
-                    "~ expansion failed: HOME environment variable not set",
-                )));
+                println!("~ expansion failed: HOME environment variable not set");
+                return Ok((-1, true));
             }
         } else {
             // Relative path
@@ -40,21 +39,17 @@ impl Command for CdCommand {
         };
 
         if !new_dir.exists() {
-            return Err(Box::new(std::io::Error::new(
-                std::io::ErrorKind::NotFound,
-                format!("{}: No such file or directory", target_dir),
-            )));
+            println!("{}: No such file or directory", target_dir);
+            return Ok((-1, true));
         }
 
         if !new_dir.is_dir() {
-            return Err(Box::new(std::io::Error::other(format!(
-                "{}: Not a directory",
-                target_dir
-            ))));
+            println!("{}: Not a directory", target_dir);
+            return Ok((-1, true));
         }
 
         state.curr_dir = new_dir.canonicalize()?;
-        Ok(0)
+        Ok((0, true))
     }
 
     fn validate(&self, args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {

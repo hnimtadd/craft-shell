@@ -1,7 +1,9 @@
 use std::cell::RefCell;
-use std::io::{BufRead, BufReader, Write};
-use std::path::Path;
+use std::fs::OpenOptions;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::rc::Rc;
+
+use crate::commands::utils::open_file;
 
 /// Internal history storage
 #[derive(Clone, Default)]
@@ -18,7 +20,9 @@ pub struct History {
 
 impl History {
     pub fn new() -> Self {
-        let entries = if let Ok(file) = std::fs::File::open("~/craft-shell/history.txt") {
+        let entries = if let Ok(file) =
+            open_file(Self::default_path(), Some(OpenOptions::new().read(true)))
+        {
             let reader = BufReader::new(file);
             let mut lines_vec = Vec::new();
             for line_result in reader.lines() {
@@ -64,23 +68,47 @@ impl History {
         self.entries().into_iter()
     }
 
-    /// Save history to file
-    pub fn save(&self, path: Option<&Path>) -> Result<(), Box<dyn std::error::Error>> {
-        let file_path = if let Some(path) = path {
-            path
-        } else {
-            Path::new("~/craft-shell/history.txt")
-        };
-        let mut file = std::fs::File::create(file_path).map_err(|err| {
+    pub fn write<W: Write>(&self, writer: &mut W) -> Result<(), Box<dyn std::error::Error>> {
+        for entry in self.inner.borrow().entries.iter() {
+            writeln!(writer, "{}", entry)?;
+        }
+        Ok(())
+    }
+
+    pub fn read<R: Read>(&self, reader: R) -> Result<(), Box<dyn std::error::Error>> {
+        let reader = BufReader::new(reader);
+        for line in reader.lines() {
+            if let Ok(line) = line {
+                self.inner.borrow_mut().entries.push(line);
+            }
+        }
+        Ok(())
+    }
+
+    /// Get the default history file path (with ~ that will be expanded)
+    pub fn default_path() -> &'static str {
+        "~/.craft-shell/history.txt"
+    }
+
+    /// Read history from a file path (expands ~ automatically)
+    pub fn read_from_file(&self, path: &str) -> Result<(), Box<dyn std::error::Error>> {
+        let file = open_file(path, Some(OpenOptions::new().read(true)))?;
+        self.read(file)
+    }
+
+    /// Save history to a file path (expands ~ automatically, creates directories if needed)
+    pub fn save_history_to_file(
+        &self,
+        path: &str,
+        mode: Option<&mut OpenOptions>,
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let mut file = open_file(path, mode).map_err(|err| {
             std::io::Error::new(
                 std::io::ErrorKind::Other,
                 format!("could not open the file to save history: {}", err),
             )
         })?;
-
-        for entry in self.inner.borrow().entries.iter() {
-            writeln!(file, "{}", entry)?;
-        }
+        self.write(&mut file)?;
         Ok(())
     }
 }

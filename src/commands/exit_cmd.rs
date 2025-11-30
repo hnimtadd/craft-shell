@@ -8,13 +8,13 @@ impl Command for ExitCommand {
         &self,
         args: Vec<String>,
         _state: &mut State,
-    ) -> Result<i32, Box<dyn std::error::Error>> {
+    ) -> Result<(i32, bool), Box<dyn std::error::Error>> {
         let code: i32 = args
             .first()
             .unwrap_or(&"0".to_string())
             .parse()
             .unwrap_or(0);
-        std::process::exit(code)
+        Ok((code, false))
     }
 
     fn validate(&self, args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {

@@ -14,12 +14,17 @@ pub mod pwd_cmd;
 pub mod type_cmd;
 pub mod utils;
 
+// Re-export IO for convenience (currently unused, kept for future use)
+#[allow(unused_imports)]
+pub use io::IO;
+
 pub trait Command {
+    // return the exit code, error if any and a boolean indicate if the repl should continue
     fn execute(
         &self,
         args: Vec<String>,
         state: &mut State,
-    ) -> Result<i32, Box<dyn std::error::Error>>;
+    ) -> Result<(i32, bool), Box<dyn std::error::Error>>;
     fn validate(&self, args: Vec<String>) -> Result<(), Box<dyn std::error::Error>>;
 }
 
@@ -38,7 +43,7 @@ impl Command for ExecutableCommand {
         &self,
         args: Vec<String>,
         _state: &mut State,
-    ) -> Result<i32, Box<dyn std::error::Error>> {
+    ) -> Result<(i32, bool), Box<dyn std::error::Error>> {
         let Some(file_name) = &self.path.file_name() else {
             return Err(Box::new(std::io::Error::other("failed to get basename")));
         };
@@ -46,7 +51,7 @@ impl Command for ExecutableCommand {
         // Note: ExecutableCommand uses execute_external in the executor for redirect support
         let mut child = std::process::Command::new(file_name).args(&args).spawn()?;
         let status = child.wait()?;
-        Ok(status.code().unwrap_or(0))
+        Ok((status.code().unwrap_or(0), true))
     }
     fn validate(&self, _args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
         // External executables don't need argument validation

@@ -1,10 +1,12 @@
 use std::rc::Rc;
 
 use rustyline::config::Configurer;
+use rustyline::error::ReadlineError;
 use rustyline::{Config, Editor};
 
 use crate::commands::executor::Executor;
 use crate::frontend::helper::CraftHelper;
+use crate::history::history::History;
 use crate::parser::ast::Parser;
 use crate::parser::lexer::Token;
 use crate::state::State;
@@ -45,21 +47,37 @@ pub(crate) fn run_repl(mut state: State) -> Result<(), std::io::Error> {
                     }
                 };
                 // println!("{:?}", ast);
-                let _ = exec.execute(&ast, &mut state);
+                if !exec.execute(&ast, &mut state) {
+                    break;
+                };
+            }
+            Err(ReadlineError::Interrupted) => {
+                // Ctrl-C: cancel current line, continue loop
+                // Print newline to move to next line
+                continue;
+            }
+            Err(ReadlineError::Eof) => {
+                // Ctrl-D: exit the shell
+                println!("exit");
+                break;
             }
             Err(err) => {
-                eprintln!("{:?}", err);
+                // Other errors: print and exit
+                eprintln!("Error: {:?}", err);
                 break;
             }
         };
     }
 
-    let _ = state.history.save(None).map_err(|err| {
-        std::io::Error::new(
-            std::io::ErrorKind::Other,
-            format!("could not save history to file, {}", err),
-        )
-    })?;
+    let _ = state
+        .history
+        .save_history_to_file(History::default_path(), None)
+        .map_err(|err| {
+            std::io::Error::new(
+                std::io::ErrorKind::Other,
+                format!("could not save history to file, {}", err),
+            )
+        })?;
 
     Ok(())
 }

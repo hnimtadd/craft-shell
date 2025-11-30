@@ -8,9 +8,9 @@ impl Command for PWDCommand {
         &self,
         _: Vec<String>,
         state: &mut State,
-    ) -> Result<i32, Box<dyn std::error::Error>> {
+    ) -> Result<(i32, bool), Box<dyn std::error::Error>> {
         println!("{}", state.curr_dir.display());
-        Ok(0)
+        Ok((0, true))
     }
 
     fn validate(&self, args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
