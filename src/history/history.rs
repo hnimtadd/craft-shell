@@ -12,6 +12,7 @@ pub struct HistoryEntry {
     /// Unique ID for this entry
     pub id: u64,
     /// Unix timestamp when the command was executed
+    #[allow(dead_code)]
     pub timestamp: u64,
     /// The command string
     pub command: String,
@@ -30,27 +31,13 @@ impl HistoryEntry {
         }
     }
 
-    /// Parse a history entry from file format: "id:timestamp:command"
-    pub fn from_line(line: &str) -> Option<Self> {
-        let parts: Vec<&str> = line.splitn(3, ':').collect();
-        if parts.len() == 3 {
-            let id = parts[0].parse().ok()?;
-            let timestamp = parts[1].parse().ok()?;
-            let command = parts[2].to_string();
-            Some(Self {
-                id,
-                timestamp,
-                command,
-            })
-        } else {
-            // Fallback for plain text history (backwards compatibility)
-            None
+    /// Create entry from a plain text line (assigns given ID)
+    pub fn from_plain_line(id: u64, line: String) -> Self {
+        Self {
+            id,
+            timestamp: 0, // Unknown timestamp for loaded entries
+            command: line,
         }
-    }
-
-    /// Format entry for file storage: "id:timestamp:command"
-    pub fn to_line(&self) -> String {
-        format!("{}:{}:{}", self.id, self.timestamp, self.command)
     }
 }
 
@@ -80,12 +67,8 @@ impl History {
             let reader = BufReader::new(file);
             for line_result in reader.lines() {
                 if let Ok(line) = line_result {
-                    if let Some(entry) = HistoryEntry::from_line(&line) {
-                        next_id = next_id.max(entry.id + 1);
-                        entries.push(entry);
-                    } else if !line.is_empty() {
-                        // Plain text format (backwards compatibility)
-                        entries.push(HistoryEntry::new(next_id, line));
+                    if !line.is_empty() {
+                        entries.push(HistoryEntry::from_plain_line(next_id, line));
                         next_id += 1;
                     }
                 }
@@ -146,27 +129,23 @@ impl History {
         self.entries().into_iter()
     }
 
-    /// Write all entries to a writer (with metadata format)
+    /// Write all entries to a writer (plain text format - just commands)
     pub fn write<W: Write>(&self, writer: &mut W) -> Result<(), Box<dyn std::error::Error>> {
         for entry in self.inner.borrow().entries.iter() {
-            writeln!(writer, "{}", entry.to_line())?;
+            writeln!(writer, "{}", entry.command)?;
         }
         Ok(())
     }
 
-    /// Read entries from a reader
+    /// Read entries from a reader (plain text format)
     pub fn read<R: Read>(&self, reader: R) -> Result<(), Box<dyn std::error::Error>> {
         let reader = BufReader::new(reader);
         let mut inner = self.inner.borrow_mut();
 
         for line in reader.lines() {
             if let Ok(line) = line {
-                if let Some(entry) = HistoryEntry::from_line(&line) {
-                    inner.next_id = inner.next_id.max(entry.id + 1);
-                    inner.entries.push(entry);
-                } else if !line.is_empty() {
-                    // Plain text format
-                    let entry = HistoryEntry::new(inner.next_id, line);
+                if !line.is_empty() {
+                    let entry = HistoryEntry::from_plain_line(inner.next_id, line);
                     inner.next_id += 1;
                     inner.entries.push(entry);
                 }
@@ -204,6 +183,9 @@ impl History {
 
     /// Append only NEW entries (since last append) to the history file
     /// Uses entry IDs to track which entries have been appended
+    /// We internally keep track this ID instead of pass the logic to the
+    /// history file, as the test tool has some assumption on the file format. Which mean, we could
+    /// not use our custom metadata-based struct for this.
     pub fn append_new_entries(&self, path: &str) -> Result<(), Box<dyn std::error::Error>> {
         let mut inner = self.inner.borrow_mut();
         let last_id = inner.last_appended_id;
@@ -228,7 +210,7 @@ impl History {
         // Write only new entries
         let mut max_id = last_id;
         for entry in new_entries {
-            writeln!(file, "{}", entry.to_line())?;
+            writeln!(file, "{}", entry.command)?;
             max_id = max_id.max(entry.id);
         }
 
