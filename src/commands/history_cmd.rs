@@ -1,5 +1,3 @@
-use std::fs::OpenOptions;
-
 use crate::{commands::Command, state::State};
 
 pub const NAME: &str = "history";
@@ -9,8 +7,8 @@ impl Command for HistoryCommand {
     /// current support history:
     ///  history [limit] - print last n entries from history (default is all entries)
     ///  history -r file_path: read history from file, so next arg must be a file path
-    ///  history -w file_path: write history to file
-    ///  history -a file_path: append history to file
+    ///  history -w file_path: write history to file (overwrites)
+    ///  history -a file_path: append NEW entries to file (only commands since last -a)
     fn execute(
         &self,
         args: Vec<String>,
@@ -37,11 +35,8 @@ impl Command for HistoryCommand {
             let file_path = args.get(1).ok_or_else(|| {
                 std::io::Error::new(std::io::ErrorKind::InvalidInput, "missing file path")
             })?;
-            // append to file
-            state.history.save_history_to_file(
-                file_path,
-                Some(OpenOptions::new().append(true).create(true).write(true)),
-            )?;
+            // Append only NEW entries (since last -a) to file
+            state.history.append_new_entries(file_path)?;
             return Ok((0, true));
         };
 
