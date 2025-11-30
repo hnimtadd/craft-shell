@@ -76,7 +76,13 @@ pub fn open_file(
     } else {
         path.to_string()
     };
-    mode.unwrap_or(OpenOptions::new().truncate(true).write(true))
-        .open(&path)
+
+    // ensure parent directory exists
+    let path_buf = Path::new(&path);
+    let parent_dir = path_buf.parent().unwrap();
+    fs::create_dir_all(parent_dir)?;
+
+    mode.unwrap_or(OpenOptions::new().truncate(true).write(true).create(true))
+        .open(path_buf)
         .map_err(|e| std::io::Error::new(e.kind(), format!("{}: {}", path, e)))
 }
