@@ -6,12 +6,19 @@ impl Command for HistoryCommand {
     fn execute(
         &self,
         _args: Vec<String>,
-        _state: &mut State,
+        state: &mut State,
     ) -> Result<i32, Box<dyn std::error::Error>> {
-        panic!("Not implemented")
+        for (idx, command) in state.history.iter().enumerate() {
+            println!(" {} {}", idx, command);
+        }
+        Ok(0)
     }
 
     fn validate(&self, _args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
-        panic!("Not implemented")
+        Ok(())
     }
+}
+
+pub fn load_history() -> Vec<String> {
+    vec![]
 }

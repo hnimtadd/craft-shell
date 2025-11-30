@@ -30,6 +30,7 @@ pub(crate) fn run_repl(mut state: State) -> Result<(), std::io::Error> {
                 if tokens.is_empty() {
                     continue;
                 }
+                state.history.push(input);
                 // println!("{:?}", tokens);
                 let mut parser = Parser::new(tokens);
                 let ast = match parser.parse() {
